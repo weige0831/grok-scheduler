@@ -1387,7 +1387,11 @@ window.resetOne = resetOne;
 window.delOne = delOne;
 window.downloadG2a = downloadG2a;
 window.probeOne = probeOne;
-window.probePage = probePage;
+window.bulkProbe = bulkProbe;
+window.bulkDownload = bulkDownload;
+window.bulkPush = bulkPush;
+window.bulkReset = bulkReset;
+window.bulkDelete = bulkDelete;
 
 bind();
 route();
