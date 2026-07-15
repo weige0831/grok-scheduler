@@ -196,6 +196,16 @@ def init_db() -> None:
                 "INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)",
                 (k, v),
             )
+        # temporarily force-disable auto push to grok2api (manual Push still works)
+        if os.environ.get("SCHEDULER_FORCE_DISABLE_AUTO_REFILL", "true").lower() in {
+            "1",
+            "true",
+            "yes",
+        }:
+            conn.execute(
+                "INSERT INTO settings(key, value) VALUES('auto_refill_enabled', 'false') "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value"
+            )
         # Optional bootstrap only when explicitly forced (for automation).
         # Normal first-run uses the setup wizard (like New API).
         admin = conn.execute("SELECT id FROM admins LIMIT 1").fetchone()
@@ -219,6 +229,10 @@ def init_db() -> None:
             conn.execute("ALTER TABLE events ADD COLUMN code TEXT DEFAULT ''")
         if "params" not in cols:
             conn.execute("ALTER TABLE events ADD COLUMN params TEXT DEFAULT '{}'")
+        # migrate accounts: optional id_token for g2a CPA export
+        acols = {r[1] for r in conn.execute("PRAGMA table_info(accounts)").fetchall()}
+        if "id_token" not in acols:
+            conn.execute("ALTER TABLE accounts ADD COLUMN id_token TEXT DEFAULT ''")
 
 
 def get_settings() -> dict[str, str]:
@@ -306,7 +320,7 @@ class SetupBody(BaseModel):
     g2a_admin_user: str = "admin"
     g2a_admin_pass: str = ""
     g2a_target: str = "build"
-    auto_refill_enabled: bool = True
+    auto_refill_enabled: bool = False
     auto_refill_min: int = 5
     auto_refill_batch: int = 3
     auto_refill_interval_sec: int = 60
@@ -319,6 +333,7 @@ class AccountIn(BaseModel):
     sso: str
     access_token: str = ""
     refresh_token: str = ""
+    id_token: str = ""
     probe_status: int = 200
     probe_detail: str = "import"
     tags: list[str] = Field(default_factory=list)
@@ -690,6 +705,70 @@ def parse_import_text(text: str) -> list[dict[str, str]]:
     return out
 
 
+def _decode_jwt_payload(token: str) -> dict[str, Any]:
+    try:
+        import base64
+
+        seg = str(token or "").split(".")[1]
+        seg += "=" * (-len(seg) % 4)
+        return json.loads(base64.urlsafe_b64decode(seg))
+    except Exception:
+        return {}
+
+
+def account_to_g2a_json(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
+    """Build CPA-compatible single-account JSON for grok2api import."""
+    if isinstance(row, sqlite3.Row):
+        d = dict(row)
+    else:
+        d = dict(row)
+    access = str(d.get("access_token") or "")
+    refresh = str(d.get("refresh_token") or "")
+    id_token = str(d.get("id_token") or "")
+    sso = str(d.get("sso") or "")
+    email = str(d.get("email") or "")
+    payload = _decode_jwt_payload(access)
+    id_payload = _decode_jwt_payload(id_token) if id_token else {}
+    if not email:
+        email = str(id_payload.get("email") or payload.get("email") or "")
+    sub = str(payload.get("sub") or id_payload.get("sub") or "")
+    expired = ""
+    if "exp" in payload:
+        try:
+            expired = datetime.fromtimestamp(int(payload["exp"]), tz=timezone.utc).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"
+            )
+        except Exception:
+            expired = ""
+    rec: dict[str, Any] = {
+        "type": "xai",
+        "auth_kind": "oauth",
+        "email": email,
+        "sub": sub,
+        "access_token": access,
+        "refresh_token": refresh,
+        "id_token": id_token,
+        "token_type": "Bearer",
+        "expires_in": None,
+        "expired": expired,
+        "last_refresh": utcnow(),
+        "redirect_uri": "http://127.0.0.1:56121/callback",
+        "token_endpoint": "https://auth.x.ai/oauth2/token",
+        "base_url": "https://cli-chat-proxy.grok.com/v1",
+        "disabled": False,
+        "headers": {
+            "User-Agent": "grok-pager/0.2.93 grok-shell/0.2.93 (linux; x86_64)",
+            "X-XAI-Token-Auth": "xai-grok-cli",
+            "x-authenticateresponse": "authenticate-response",
+            "x-grok-client-identifier": "grok-pager",
+            "x-grok-client-version": "0.2.93",
+        },
+    }
+    if sso:
+        rec["sso"] = sso
+    return rec
+
+
 def upsert_account(item: dict[str, Any]) -> str:
     email = str(item.get("email") or "").strip() or "unknown"
     sso = str(item.get("sso") or "").strip()
@@ -701,6 +780,7 @@ def upsert_account(item: dict[str, Any]) -> str:
         tags_s = json.dumps(tags, ensure_ascii=False)
     else:
         tags_s = "[]"
+    id_token = str(item.get("id_token") or "")
     with db() as conn:
         row = conn.execute(
             "SELECT id, status FROM accounts WHERE email=? AND sso=?",
@@ -709,7 +789,7 @@ def upsert_account(item: dict[str, Any]) -> str:
         if row:
             conn.execute(
                 """
-                UPDATE accounts SET password=?, access_token=?, refresh_token=?,
+                UPDATE accounts SET password=?, access_token=?, refresh_token=?, id_token=?,
                 probe_status=?, probe_detail=?, tags=?, source=?, updated_at=?,
                 status=CASE WHEN status='pushed' THEN status ELSE 'ready' END
                 WHERE id=?
@@ -718,6 +798,7 @@ def upsert_account(item: dict[str, Any]) -> str:
                     str(item.get("password") or ""),
                     str(item.get("access_token") or ""),
                     str(item.get("refresh_token") or ""),
+                    id_token,
                     int(item.get("probe_status") or 200),
                     str(item.get("probe_detail") or ""),
                     tags_s,
@@ -729,9 +810,9 @@ def upsert_account(item: dict[str, Any]) -> str:
             return "updated"
         conn.execute(
             """
-            INSERT INTO accounts(email, password, sso, access_token, refresh_token,
+            INSERT INTO accounts(email, password, sso, access_token, refresh_token, id_token,
             status, probe_status, probe_detail, tags, source, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?, ?)
             """,
             (
                 email,
@@ -739,6 +820,7 @@ def upsert_account(item: dict[str, Any]) -> str:
                 sso,
                 str(item.get("access_token") or ""),
                 str(item.get("refresh_token") or ""),
+                id_token,
                 int(item.get("probe_status") or 200),
                 str(item.get("probe_detail") or "import"),
                 tags_s,
@@ -1174,6 +1256,7 @@ def api_import(body: ImportBody, _: None = Depends(require_auth)):
         if "token" in it and isinstance(it["token"], dict):
             it["access_token"] = it["token"].get("access_token") or it.get("access_token")
             it["refresh_token"] = it["token"].get("refresh_token") or it.get("refresh_token")
+            it["id_token"] = it["token"].get("id_token") or it.get("id_token") or ""
         act = upsert_account(it)
         if act == "created":
             created += 1
@@ -1229,6 +1312,41 @@ def api_delete_account(aid: int, _: None = Depends(require_auth)):
 def api_reset_account(aid: int, _: None = Depends(require_auth)):
     mark_account(aid, "ready")
     return {"ok": True}
+
+
+@app.get("/api/accounts/{aid}/g2a.json")
+def api_account_g2a_json(aid: int, _: None = Depends(require_auth)):
+    """Download CPA-compatible JSON for grok2api import (one account)."""
+    with db() as conn:
+        row = conn.execute("SELECT * FROM accounts WHERE id=?", (aid,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="account not found")
+    rec = account_to_g2a_json(row)
+    if not rec.get("access_token"):
+        raise HTTPException(status_code=400, detail="account has no access_token (cannot export g2a json)")
+    email = str(rec.get("email") or f"id{aid}").replace("@", "_")
+    filename = f"xai-{email}.json"
+    return JSONResponse(
+        content=rec,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+        },
+    )
+
+
+@app.get("/api/accounts/{aid}/export")
+def api_account_export(aid: int, _: None = Depends(require_auth)):
+    """Full account row (secrets) for backup / re-import."""
+    with db() as conn:
+        row = conn.execute("SELECT * FROM accounts WHERE id=?", (aid,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="account not found")
+    d = dict(row)
+    try:
+        d["tags"] = json.loads(d.get("tags") or "[]")
+    except Exception:
+        d["tags"] = []
+    return d
 
 
 @app.get("/api/health")

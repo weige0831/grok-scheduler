@@ -398,6 +398,7 @@ async function loadAccounts() {
         <td>${escapeHtml(a.source || "")}</td>
         <td>${a.updated_at || ""}</td>
         <td>
+          <button class="btn btn-outline btn-sm" onclick="downloadG2a(${a.id})" ${a.has_oauth ? "" : "disabled title=\"no oauth\""}>${t("Download G2A")}</button>
           <button class="btn btn-outline btn-sm" onclick="pushOne(${a.id})">${t("Push")}</button>
           <button class="btn btn-outline btn-sm" onclick="resetOne(${a.id})">${t("Reset")}</button>
           <button class="btn btn-outline btn-sm btn-danger" onclick="delOne(${a.id})">${t("Delete")}</button>
@@ -410,6 +411,40 @@ async function loadAccounts() {
   }
 }
 
+async function downloadG2a(id) {
+  try {
+    const headers = {};
+    if (state.token) headers.Authorization = `Bearer ${state.token}`;
+    const res = await fetch(`/api/accounts/${id}/g2a.json`, { headers });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const j = await res.json();
+        msg = j.detail || j.error || msg;
+      } catch (_) {}
+      throw new Error(msg);
+    }
+    const text = await res.text();
+    let email = `id${id}`;
+    try {
+      const j = JSON.parse(text);
+      if (j.email) email = j.email;
+    } catch (_) {}
+    const blob = new Blob([text], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const safe = String(email).replace(/@/g, "_").replace(/[^\w.\-]+/g, "_");
+    a.href = url;
+    a.download = `xai-${safe}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast(t("Downloaded"), "ok");
+  } catch (e) {
+    toast(e.message, "error");
+  }
+}
 async function pushOne(id) {
   try {
     const r = await api("/api/accounts/push", {
@@ -1073,6 +1108,7 @@ function bind() {
 window.pushOne = pushOne;
 window.resetOne = resetOne;
 window.delOne = delOne;
+window.downloadG2a = downloadG2a;
 
 bind();
 route();
