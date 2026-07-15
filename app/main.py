@@ -1046,23 +1046,29 @@ def _probe_detail_text(pr: dict[str, Any]) -> str:
 
 
 def apply_probe_to_account(aid: int, pr: dict[str, Any]) -> dict[str, Any]:
-    # 强制只写入三种测活状态
+    # 测活结果: ready / wait_reset / unusable
+    # 已推送(pushed) 保持不变，只更新 probe 字段
     verdict = classify_probe_result(pr)
     if verdict not in {"ready", "wait_reset", "unusable"}:
         verdict = "wait_reset"
     label = STATUS_LABEL.get(verdict, verdict)
-    code = str(pr.get("code") or "")
     err = str(pr.get("error") or "")[:200]
     detail = _probe_detail_text(pr)
     http_status = int(pr.get("status") or 0)
+    prev = ""
+    new_status = verdict
     with db() as conn:
+        row = conn.execute("SELECT status FROM accounts WHERE id=?", (aid,)).fetchone()
+        prev = str(row["status"] or "") if row else ""
+        # pushed 永不被测活改掉；其余写入测活三态
+        new_status = "pushed" if prev == "pushed" else verdict
         conn.execute(
             """
             UPDATE accounts SET status=?, probe_status=?, probe_detail=?, last_error=?, updated_at=?
             WHERE id=?
             """,
             (
-                verdict,
+                new_status,
                 http_status if http_status else (200 if pr.get("ok") else 0),
                 detail[:200],
                 "" if pr.get("ok") else err[:300],
@@ -1074,10 +1080,12 @@ def apply_probe_to_account(aid: int, pr: dict[str, Any]) -> dict[str, Any]:
         "id": aid,
         "ok": bool(pr.get("ok")),
         "verdict": verdict,
-        "label": label,
+        "label": "已推送" if new_status == "pushed" else label,
         "status": http_status,
+        "account_status": new_status,
         "code": pr.get("code"),
         "detail": detail,
+        "kept_pushed": new_status == "pushed",
     }
 
 
