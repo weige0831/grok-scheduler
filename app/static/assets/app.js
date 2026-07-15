@@ -392,15 +392,15 @@ async function loadAccounts() {
           (a) => `<tr>
         <td>${a.id}</td>
         <td>${escapeHtml(a.email || "")}</td>
-        <td><span class="badge ${a.status}">${a.status}</span></td>
+        <td><span class="badge ${a.status}">${escapeHtml(statusLabel(a.status))}</span></td>
         <td>${a.has_oauth ? t("Yes") : t("No")}</td>
-        <td>${a.probe_status || ""} ${escapeHtml(a.probe_detail || "")}</td>
+        <td>${escapeHtml(a.probe_detail || "")}</td>
         <td>${escapeHtml(a.source || "")}</td>
         <td>${a.updated_at || ""}</td>
         <td>
           <button class="btn btn-outline btn-sm" onclick="probeOne(${a.id})">${t("Probe")}</button>
           <button class="btn btn-outline btn-sm" onclick="downloadG2a(${a.id})" ${a.has_oauth ? "" : "disabled title=\"no oauth\""}>${t("Download G2A")}</button>
-          <button class="btn btn-outline btn-sm" onclick="pushOne(${a.id})" ${a.status === "unusable" ? "disabled" : ""}>${t("Push")}</button>
+          <button class="btn btn-outline btn-sm" onclick="pushOne(${a.id})" ${a.status === "unusable" || a.status === "wait_reset" ? "disabled" : ""}>${t("Push")}</button>
           <button class="btn btn-outline btn-sm" onclick="resetOne(${a.id})" ${a.status === "wait_reset" || a.status === "failed" ? "" : "disabled"}>${t("Reset")}</button>
           <button class="btn btn-outline btn-sm btn-danger" onclick="delOne(${a.id})">${t("Delete")}</button>
         </td>
@@ -412,11 +412,22 @@ async function loadAccounts() {
   }
 }
 
+function statusLabel(s) {
+  const m = {
+    ready: "可用",
+    wait_reset: "等待重置",
+    unusable: "失效",
+    pushed: "已推送",
+    failed: "失败",
+  };
+  return m[s] || s || "";
+}
+
 async function probeOne(id) {
   try {
     const r = await api(`/api/accounts/${id}/probe`, { method: "POST" });
-    const v = r.verdict || "?";
-    toast(`${t("Probe")}: ${v} · ${r.detail || r.code || ""}`, v === "ready" ? "ok" : "error");
+    const label = r.label || statusLabel(r.verdict) || r.verdict || "?";
+    toast(`${t("Probe")}: ${label}`, r.verdict === "ready" ? "ok" : "error");
     loadAccounts();
   } catch (e) {
     toast(e.message, "error");
@@ -438,7 +449,7 @@ async function probePage() {
       body: JSON.stringify({ ids }),
     });
     toast(
-      `${t("Probe done")} ready=${r.ready} wait_reset=${r.wait_reset} unusable=${r.unusable}`,
+      `${t("Probe done")} 可用=${r.ready} 等待重置=${r.wait_reset} 失效=${r.unusable}`,
       r.unusable || r.wait_reset ? "error" : "ok"
     );
     loadAccounts();
