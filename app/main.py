@@ -196,8 +196,9 @@ def init_db() -> None:
                 "INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)",
                 (k, v),
             )
-        # temporarily force-disable auto push to grok2api (manual Push still works)
-        if os.environ.get("SCHEDULER_FORCE_DISABLE_AUTO_REFILL", "true").lower() in {
+        # optional: force-disable auto push to grok2api (manual Push still works).
+        # only when SCHEDULER_FORCE_DISABLE_AUTO_REFILL=true (default off so UI toggle sticks)
+        if os.environ.get("SCHEDULER_FORCE_DISABLE_AUTO_REFILL", "").lower() in {
             "1",
             "true",
             "yes",
@@ -206,6 +207,7 @@ def init_db() -> None:
                 "INSERT INTO settings(key, value) VALUES('auto_refill_enabled', 'false') "
                 "ON CONFLICT(key) DO UPDATE SET value=excluded.value"
             )
+        # existing DBs that still have auto on: leave as-is unless env force above
         # Optional bootstrap only when explicitly forced (for automation).
         # Normal first-run uses the setup wizard (like New API).
         admin = conn.execute("SELECT id FROM admins LIMIT 1").fetchone()
