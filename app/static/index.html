@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#ffffff" />
+  <title>Grok Scheduler</title>
+  <meta name="description" content="Grok account pool scheduler · auto refill grok2api" />
+  <link rel="stylesheet" href="/assets/style.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍥</text></svg>" />
+  <script src="/assets/i18n.js"></script>
+</head>
+<body>
+  <div id="app">
+    <!-- New API PublicHeader -->
+    <header id="pub-header" class="pub-header">
+      <div class="pub-header-shell">
+        <nav class="pub-nav">
+          <a class="brand" href="#/" data-nav="home">
+            <span class="brand-mark">🍥</span>
+            <span data-i18n="brand">Grok Scheduler</span>
+          </a>
+          <div class="pub-actions">
+            <a class="nav-link" href="#/" data-nav="home" data-i18n="Home">首页</a>
+            <a class="nav-link" href="#/docs" data-nav="docs" data-i18n="Docs">文档</a>
+            <a class="nav-link" href="#/status" data-nav="status" data-i18n="Status">状态</a>
+            <a class="nav-link" href="#/pricing" data-nav="pricing" data-i18n="About">说明</a>
+            <span class="nav-sep"></span>
+            <!-- LanguageSwitcher -->
+            <div class="dropdown" id="lang-dropdown">
+              <button type="button" class="icon-btn" id="lang-btn" data-i18n-aria="Change language" aria-label="Change language">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              </button>
+              <div class="dropdown-menu" id="lang-menu"></div>
+            </div>
+            <!-- ThemeSwitch -->
+            <div class="dropdown" id="theme-dropdown">
+              <button type="button" class="icon-btn" id="theme-btn" data-i18n-aria="Toggle theme" aria-label="Toggle theme">
+                <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+                <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+              </button>
+              <div class="dropdown-menu">
+                <button type="button" class="dropdown-item" data-theme-value="light"><span data-i18n="Light">浅色</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></button>
+                <button type="button" class="dropdown-item" data-theme-value="dark"><span data-i18n="Dark">深色</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></button>
+                <button type="button" class="dropdown-item" data-theme-value="system"><span data-i18n="System">跟随系统</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></button>
+              </div>
+            </div>
+            <span class="nav-sep"></span>
+            <a class="btn btn-primary btn-sm" href="#/console" data-nav="console" id="nav-console-btn" data-i18n="Console">控制台</a>
+          </div>
+        </nav>
+      </div>
+    </header>
+
+    <!-- HOME: Hero + Stats + Features + HowItWorks + CTA + Footer -->
+    <div id="view-home" class="view">
+      <section class="hero">
+        <div class="hero-radial" aria-hidden="true"></div>
+        <div class="hero-grid" aria-hidden="true"></div>
+        <div class="hero-inner">
+          <div>
+            <div class="hero-badge"><span class="dot"></span><span data-i18n="AI Application Infrastructure Foundation">AI 账号基础设施</span></div>
+            <h1>
+              <span data-i18n="Unified Account Pool Gateway">统一号池调度网关</span><br />
+              <span class="hero-grad" data-i18n="for Grok & grok2api">连接注册测活与 grok2api</span>
+            </h1>
+            <p class="hero-lead" data-i18n="hero_lead">将测活成功的 Grok 账号先写入本地库存，再按阈值自动补入 grok2api。</p>
+            <div class="hero-actions">
+              <a class="btn btn-primary btn-lg" href="#/login" data-nav="login"><span data-i18n="Get Started">立即开始</span> →</a>
+              <a class="btn btn-outline btn-lg" href="#/docs" data-nav="docs" data-i18n="View Docs">查看文档</a>
+              <a class="btn btn-outline btn-lg" href="#/status" data-nav="status" data-i18n="System Status">系统状态</a>
+            </div>
+            <div class="apps">
+              <div class="apps-label" data-i18n="Supported Workflows">支持的工作流</div>
+              <p class="apps-desc" data-i18n="apps_desc">一键导入测活结果，自动对接 chenyme/grok2api。</p>
+              <div class="chips" data-animate-stagger>
+                <span class="chip">📥 <span data-i18n="Local Stock">本地库存</span></span>
+                <span class="chip">⚡ <span data-i18n="Threshold Refill">阈值补号</span></span>
+                <span class="chip">🔗 <span data-i18n="Build / Web">Build / Web</span></span>
+                <span class="chip">📊 <span data-i18n="Audit Events">事件审计</span></span>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="terminal">
+              <div class="term-bar"><i></i><i></i><i></i><span class="term-title">scheduler · auto-refill</span></div>
+              <div class="term-body">
+                <div><span class="t-muted">$</span> <span class="t-blue">grokreg</span> probe-upload --accounts accounts.txt</div>
+                <div class="t-muted"># mint oauth · probe grok-4.5 · gate 403/439</div>
+                <div class="t-green">✓ probe_ok  user@mail.com  status=200</div>
+                <div class="t-yellow">→ stock ready += 1</div>
+                <div class="t-muted">—</div>
+                <div><span class="t-muted">$</span> scheduler refill --min 5 --batch 3</div>
+                <div class="t-purple">g2a_build=2 &lt; min=5 · pushing 3 accounts</div>
+                <div class="t-green">✓ import complete created=3 updated=0</div>
+                <div class="t-muted">ready=0  pushed=3  g2a=5<span class="blink"></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="stats-strip" data-animate="fade-up">
+        <div class="stats-inner" data-animate-stagger>
+          <div class="stat-item"><div class="num" id="home-total">0</div><div class="lbl" data-i18n="Local Stock">本地库存</div></div>
+          <div class="stat-item"><div class="num" id="home-ready">0</div><div class="lbl" data-i18n="Ready to Push">Ready 待推送</div></div>
+          <div class="stat-item"><div class="num" id="home-g2a">-</div><div class="lbl" data-i18n="G2A Pool">G2A 号池</div></div>
+          <div class="stat-item"><div class="num" id="home-svc">—</div><div class="lbl" id="home-hint" data-i18n="Service Status">服务状态</div></div>
+        </div>
+      </div>
+
+      <section class="section">
+        <div class="section-inner">
+          <div class="section-head" data-animate="fade-up">
+            <p class="section-kicker" data-i18n="Core Features">核心能力</p>
+            <h2>
+              <span data-i18n="Built for operators,">为运营构建，</span><br />
+              <span data-i18n="designed for scale">为规模设计</span>
+            </h2>
+          </div>
+          <div class="bento" data-animate="scale-in" data-animate-stagger>
+            <div class="bento-cell span-2">
+              <div class="bento-top"><span class="bento-num">01</span><h3 data-i18n="Local Account Stock">本地号池库存</h3></div>
+              <p data-i18n="f1_desc">测活成功后先写入调度中心。</p>
+              <div class="bento-visual model-grid">
+                <div class="model-chip">SSO</div><div class="model-chip">OAuth</div><div class="model-chip">Build</div>
+                <div class="model-chip">Web</div><div class="model-chip">Ready</div><div class="model-chip">Pushed</div>
+              </div>
+            </div>
+            <div class="bento-cell">
+              <div class="bento-top"><span class="bento-num">02</span><h3 data-i18n="Probe Gate">测活门禁</h3></div>
+              <p data-i18n="f2_desc">仅保留 probe 成功账号。</p>
+              <div class="bento-visual shield-wrap"><div class="shield">🛡<span class="shield-check">✓</span></div></div>
+            </div>
+            <div class="bento-cell">
+              <div class="bento-top"><span class="bento-num">03</span><h3 data-i18n="Auto Refill">阈值补号</h3></div>
+              <p data-i18n="f3_desc">低于阈值自动从 Ready 推送。</p>
+              <div class="bento-visual flow-steps">
+                <div class="flow-step"><span class="flow-n">1</span><span class="flow-line"></span><span data-i18n="Detect">检测</span></div>
+                <div class="flow-step"><span class="flow-n on">2</span><span class="flow-line"></span><span data-i18n="Pick">挑选</span></div>
+                <div class="flow-step"><span class="flow-n">3</span><span class="flow-line"></span><span data-i18n="Import">导入</span></div>
+              </div>
+            </div>
+            <div class="bento-cell span-2">
+              <div class="bento-top"><span class="bento-num">04</span><h3 data-i18n="grok2api Integration">对接 grok2api</h3></div>
+              <p data-i18n="f4_desc">管理端登录 + multipart 导入。</p>
+              <div class="bento-visual proto-row">
+                <div class="proto-avatars"><span>API</span><span>SSE</span><span>OAuth</span><span>SSO</span></div>
+                <div class="proto-note">⚡ <span data-i18n="Multi-protocol">Multi-protocol</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="more-features" data-animate="fade-up" data-animate-stagger>
+            <div class="more-item"><div class="more-ico">📊</div><h3 data-i18n="Dashboard">仪表盘</h3><p data-i18n="m1_desc">库存与健康状态</p></div>
+            <div class="more-item"><div class="more-ico">🧾</div><h3 data-i18n="Audit Trail">事件审计</h3><p data-i18n="m2_desc">全程可追溯</p></div>
+            <div class="more-item"><div class="more-ico">⚙️</div><h3 data-i18n="Hot Config">策略可配</h3><p data-i18n="m3_desc">热更新配置</p></div>
+            <div class="more-item"><div class="more-ico">🎨</div><h3 data-i18n="New API Style">New API 风格</h3><p data-i18n="m4_desc">浮动顶栏布局</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="how">
+        <div class="section-inner">
+          <div class="section-head center" data-animate="fade-up">
+            <p class="section-kicker" data-i18n="How It Works">工作原理</p>
+            <h2 data-i18n="Three steps to get started">三步开始调度</h2>
+          </div>
+          <div class="how-grid" data-animate="fade-up" data-animate-stagger>
+            <div class="how-step">
+              <div class="how-ico-wrap"><div class="how-ico">⚙</div><div class="how-n">1</div></div>
+              <h3 data-i18n="Configure">配置</h3>
+              <p data-i18n="how1_desc">填写 grok2api 与补号策略</p>
+            </div>
+            <div class="how-step">
+              <div class="how-ico-wrap"><div class="how-ico">⚡</div><div class="how-n">2</div></div>
+              <h3 data-i18n="Connect">导入</h3>
+              <p data-i18n="how2_desc">导入测活成功账号</p>
+            </div>
+            <div class="how-step">
+              <div class="how-ico-wrap"><div class="how-ico">📈</div><div class="how-n">3</div></div>
+              <h3 data-i18n="Monitor">监控补号</h3>
+              <p data-i18n="how3_desc">自动检测并推送</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="cta-section" data-animate="scale-in">
+        <div class="cta-radial" aria-hidden="true"></div>
+        <div class="cta-inner">
+          <h2>
+            <span data-i18n="Ready to simplify">准备好简化</span><br />
+            <span class="hero-grad" data-i18n="your pool scheduling?">你的号池调度了吗？</span>
+          </h2>
+          <p data-i18n="cta_desc">登录控制台，导入测活账号，配置阈值补号。</p>
+          <div class="cta-actions">
+            <a class="btn btn-primary btn-lg" href="#/login" data-nav="login" data-i18n="Open Console">打开控制台</a>
+            <a class="btn btn-outline btn-lg" href="#/docs" data-nav="docs" data-i18n="Read Docs">阅读文档</a>
+          </div>
+        </div>
+      </section>
+
+      <footer class="site-footer">
+        <div class="footer-grid">
+          <div>
+            <div class="brand"><span class="brand-mark">🍥</span><span data-i18n="brand">Grok Scheduler</span></div>
+            <p class="muted" style="margin-top:.75rem" data-i18n="footer_tagline">号池调度与补号控制台</p>
+          </div>
+          <div>
+            <h4 data-i18n="Product">产品</h4>
+            <a href="#/console" data-i18n="Console">控制台</a>
+            <a href="#/status" data-i18n="Status">状态</a>
+            <a href="#/docs" data-i18n="Docs">文档</a>
+          </div>
+          <div>
+            <h4 data-i18n="Related">相关</h4>
+            <a href="https://github.com/chenyme/grok2api" target="_blank" rel="noreferrer">grok2api</a>
+            <a href="https://github.com/QuantumNous/new-api" target="_blank" rel="noreferrer">New API</a>
+          </div>
+          <div>
+            <h4 data-i18n="Legal">合规</h4>
+            <p class="muted" style="font-size:.8rem;line-height:1.55;margin:0" data-i18n="footer_legal">仅用于授权测试与学习研究。</p>
+          </div>
+        </div>
+        <div class="footer-bottom" data-i18n="footer_copy">© 2026 Grok Scheduler · Frontend design inspired by New API</div>
+      </footer>
+    </div>
+
+    <div id="view-docs" class="view hidden">
+      <main class="page-wrap">
+        <h1 data-i18n="Documentation">使用文档</h1>
+        <div class="docs-grid">
+          <article class="card"><h3 data-i18n="docs_setup_title">1. Setup</h3><p data-i18n="docs_setup_body">First visit → setup wizard → create admin + grok2api.</p></article>
+          <article class="card"><h3 data-i18n="docs_import_title">2. Import</h3><pre class="code">email----password----sso
+{"email":"...","sso":"...","access_token":"..."}</pre></article>
+          <article class="card"><h3 data-i18n="docs_refill_title">3. Refill</h3><p data-i18n="docs_refill_body">Auto-push Ready when G2A pool &lt; min. Build needs OAuth; Web needs SSO.</p></article>
+          <article class="card"><h3 data-i18n="docs_api_title">4. API</h3><pre class="code">GET  /api/setup/status
+POST /api/setup/init
+POST /api/auth/login
+GET  /api/public/status
+POST /api/accounts/import
+POST /api/refill/run</pre></article>
+        </div>
+      </main>
+    </div>
+
+    <div id="view-status" class="view hidden">
+      <main class="page-wrap">
+        <h1 data-i18n="System Status Page">系统状态</h1>
+        <div class="stats-inner" id="status-cards" style="padding:0 0 1rem;max-width:none"></div>
+        <div class="card"><pre class="code-box" id="status-json">...</pre></div>
+      </main>
+    </div>
+
+    <div id="view-pricing" class="view hidden">
+      <main class="page-wrap">
+        <h1 data-i18n="Product Info">产品说明</h1>
+        <div class="docs-grid">
+          <article class="card"><h3 data-i18n="Self-hosted">Self-hosted</h3><p data-i18n="footer_tagline">号池调度与补号控制台</p></article>
+          <article class="card"><h3 data-i18n="Theme / Language">Theme / Language</h3><p data-i18n="theme_lang_desc">Light · Dark · System · 7 languages</p></article>
+          <article class="card"><h3 data-i18n="Stack">Stack</h3><p data-i18n="stack_desc">FastAPI + SQLite · New API–inspired UI</p></article>
+          <article class="card"><h3 data-i18n="Legal">合规</h3><p data-i18n="footer_legal">仅用于授权测试与学习研究。</p></article>
+        </div>
+      </main>
+    </div>
+
+    <div id="view-setup" class="view hidden">
+      <div class="login-wrap">
+        <div class="login-card wide">
+          <div class="brand" style="justify-content:center"><span class="brand-mark">🍥</span></div>
+          <h1 data-i18n="Initialize System">初始化系统</h1>
+          <p class="sub" data-i18n="setup_sub">首次使用请创建管理员并配置 grok2api</p>
+          <div class="form-row"><label data-i18n="Site">Site</label><input id="setup-site" value="Grok Scheduler" /></div>
+          <div class="form-row"><label data-i18n="Username">用户名</label><input id="setup-user" value="admin" /></div>
+          <div class="form-row"><label data-i18n="Password">密码</label><input id="setup-pass" type="password" /></div>
+          <div class="form-row"><label data-i18n="Confirm">Confirm</label><input id="setup-pass2" type="password" /></div>
+          <div style="height:1px;background:var(--border);margin:1rem 0"></div>
+          <div class="form-row"><label data-i18n="g2a_base_url">grok2api Base URL</label><input id="setup-g2a-base" placeholder="http://156.229.166.49:8000" /></div>
+          <div class="form-row"><label data-i18n="g2a_admin">grok2api Admin</label><input id="setup-g2a-user" value="admin" /></div>
+          <div class="form-row"><label data-i18n="g2a_password">grok2api Password</label><input id="setup-g2a-pass" type="password" /></div>
+          <div class="form-row"><label data-i18n="Target">Target</label><select id="setup-g2a-target"><option value="build">Build</option><option value="web">Web</option></select></div>
+          <div class="form-row"><label class="switch"><input type="checkbox" id="setup-auto" checked /><span data-i18n="Threshold Refill">阈值补号</span></label></div>
+          <div class="form-row"><label data-i18n="Min">Min</label><input id="setup-min" type="number" value="5" /></div>
+          <div class="form-row"><label data-i18n="Batch">Batch</label><input id="setup-batch" type="number" value="3" /></div>
+          <button class="btn btn-primary btn-block" id="btn-setup" data-i18n="setup_btn">完成初始化</button>
+          <p id="setup-error" class="error"></p>
+          <a class="center-link" href="#/" data-i18n="Back to home">← 返回首页</a>
+        </div>
+      </div>
+    </div>
+
+    <div id="view-login" class="view hidden">
+      <div class="login-wrap">
+        <div class="login-card">
+          <div class="brand" style="justify-content:center"><span class="brand-mark">🍥</span></div>
+          <h1 data-i18n="Sign in to console">登录控制台</h1>
+          <p class="sub" data-i18n="login_sub">Grok Scheduler Admin</p>
+          <div class="form-row"><label data-i18n="Username">用户名</label><input id="login-user" value="admin" /></div>
+          <div class="form-row"><label data-i18n="Password">密码</label><input id="login-pass" type="password" /></div>
+          <button class="btn btn-primary btn-block" id="btn-login" data-i18n="Sign in">登录</button>
+          <p id="login-error" class="error"></p>
+          <p id="login-setup-hint" class="muted" style="text-align:center;display:none"><span data-i18n="Need setup first">Need setup</span> · <a href="#/setup" data-i18n="complete setup">Setup</a></p>
+          <a class="center-link" href="#/" data-i18n="Back to home">← 返回首页</a>
+        </div>
+      </div>
+    </div>
+
+    <div id="view-console" class="view hidden">
+      <div class="auth-shell">
+        <!-- New API AppHeader: Brand · TopNav · Search · Lang · Theme · Config · Profile -->
+        <header class="app-header">
+          <button type="button" class="icon-btn sidebar-toggle" id="btn-sidebar-toggle" aria-label="Toggle sidebar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+          </button>
+          <a class="brand" href="#/" data-nav="home"><span class="brand-mark">🍥</span><span data-i18n="brand">Grok Scheduler</span></a>
+          <nav class="top-nav" id="top-nav">
+            <a class="top-nav-link" href="#/console" data-page="dashboard" data-i18n="Dashboard">仪表盘</a>
+            <a class="top-nav-link" href="#/console/accounts" data-page="accounts" data-i18n="Stock">号池</a>
+            <a class="top-nav-link" href="#/console/import" data-page="import" data-i18n="Import">导入</a>
+            <a class="top-nav-link" href="#/console/events" data-page="events" data-i18n="Events">事件</a>
+            <a class="top-nav-link" href="#/console/settings" data-page="settings" data-i18n="Settings">设置</a>
+          </nav>
+          <div class="app-header-actions">
+            <button type="button" class="search-trigger" id="btn-cmdk" aria-label="Search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3-3"/></svg>
+              <span data-i18n="Search">搜索</span>
+              <kbd><span class="kbd-mod">⌘</span>K</kbd>
+            </button>
+            <div class="dropdown" id="lang-dropdown-c">
+              <button type="button" class="icon-btn" id="lang-btn-c" data-i18n-aria="Change language" aria-label="Change language"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></button>
+              <div class="dropdown-menu" id="lang-menu-c"></div>
+            </div>
+            <!-- Notification popover (New API NotificationPopover) -->
+            <div class="dropdown" id="notif-dropdown">
+              <button type="button" class="icon-btn notif-btn" id="btn-notif" data-i18n-aria="Notifications" aria-label="Notifications">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+                <span class="notif-dot hidden" id="notif-dot"></span>
+              </button>
+              <div class="dropdown-menu notif-menu" id="notif-menu">
+                <div class="notif-head">
+                  <div class="notif-title" data-i18n="Notifications">通知</div>
+                  <div class="notif-tabs">
+                    <button type="button" class="notif-tab active" data-notif-tab="events" data-i18n="Events">事件</button>
+                    <button type="button" class="notif-tab" data-notif-tab="system" data-i18n="System">系统</button>
+                  </div>
+                </div>
+                <div class="notif-body" id="notif-body"></div>
+                <div class="notif-foot">
+                  <a href="#/console/events" data-i18n="View all events">查看全部事件</a>
+                </div>
+              </div>
+            </div>
+            <!-- Config drawer trigger (New API ConfigDrawer) -->
+            <button type="button" class="icon-btn config-trigger" id="btn-config" data-i18n-aria="Open theme settings" aria-label="Theme settings">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="13.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="15.5" r="2.5"/><circle cx="8.5" cy="15.5" r="2.5"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+            </button>
+            <div class="dropdown" id="profile-dropdown">
+              <button type="button" class="user-chip user-btn" id="profile-btn"><span class="user-avatar">A</span><span class="user-name">admin</span></button>
+              <div class="dropdown-menu">
+                <button type="button" class="dropdown-item" id="btn-refresh" data-i18n="Refresh">刷新</button>
+                <button type="button" class="dropdown-item" id="btn-refill" data-i18n="Refill Now">立即补号</button>
+                <div class="dropdown-sep"></div>
+                <a class="dropdown-item" href="#/" data-i18n="Home">首页</a>
+                <button type="button" class="dropdown-item" id="btn-logout" data-i18n="Sign out">退出</button>
+              </div>
+            </div>
+          </div>
+        </header>
+        <div class="auth-body">
+          <aside class="app-sidebar" id="app-sidebar" data-variant="sidebar">
+            <!-- drill-in header (shown in nested views) -->
+            <div class="sidebar-view-header hidden" id="sidebar-view-header">
+              <button type="button" class="sidebar-back" id="sidebar-back">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+                <span data-i18n="Back to dashboard">返回仪表盘</span>
+              </button>
+            </div>
+            <div class="sidebar-views" id="sidebar-views">
+              <!-- root view -->
+              <div class="sidebar-view" data-view="root" id="sidebar-view-root">
+                <div class="nav-group">
+                  <div class="nav-group-title" data-i18n="nav_ops">运营</div>
+                  <a href="#/console" class="nav-item active" data-page="dashboard"><span class="ico">▦</span><span data-i18n="Dashboard">仪表盘</span></a>
+                  <a href="#/console/accounts" class="nav-item" data-page="accounts"><span class="ico">☰</span><span data-i18n="Stock">号池库存</span></a>
+                  <a href="#/console/import" class="nav-item" data-page="import"><span class="ico">＋</span><span data-i18n="Import">导入账号</span></a>
+                  <a href="#/console/events" class="nav-item" data-page="events"><span class="ico">◎</span><span data-i18n="Events">事件日志</span></a>
+                </div>
+                <div class="nav-group">
+                  <div class="nav-group-title" data-i18n="nav_system">系统</div>
+                  <a href="#/console/settings" class="nav-item" data-page="settings" data-drill="settings"><span class="ico">⚙</span><span data-i18n="Settings">系统设置</span></a>
+                  <a href="#/console/about" class="nav-item" data-page="about"><span class="ico">ⓘ</span><span data-i18n="About">关于</span></a>
+                  <a href="#/" class="nav-item" data-nav="home"><span class="ico">←</span><span data-i18n="Home">首页</span></a>
+                </div>
+              </div>
+              <!-- settings drill-in view -->
+              <div class="sidebar-view hidden" data-view="settings" id="sidebar-view-settings">
+                <div class="nav-group">
+                  <div class="nav-group-title" data-i18n="Settings">系统设置</div>
+                  <a href="#/console/settings" class="nav-item" data-page="settings" data-settings-section="g2a"><span class="ico">🔗</span><span data-i18n="g2a_section">grok2api 对接</span></a>
+                  <a href="#/console/settings" class="nav-item" data-page="settings" data-settings-section="refill"><span class="ico">⚡</span><span data-i18n="refill_section">补号策略</span></a>
+                  <a href="#/console/settings" class="nav-item" data-page="settings" data-settings-section="proxy"><span class="ico">🌐</span><span data-i18n="Proxy">代理</span></a>
+                </div>
+                <div class="nav-group">
+                  <div class="nav-group-title" data-i18n="nav_ops">运营</div>
+                  <a href="#/console/events" class="nav-item" data-page="events"><span class="ico">◎</span><span data-i18n="Events">事件日志</span></a>
+                  <a href="#/console/import" class="nav-item" data-page="import"><span class="ico">＋</span><span data-i18n="Import">导入账号</span></a>
+                </div>
+              </div>
+            </div>
+          </aside>
+          <div class="main-inset">
+            <div class="main-pad page-enter" id="main-pad">
+              <div class="page-header"><div><h1 id="page-title">Dashboard</h1><p class="desc" id="page-desc"></p></div></div>
+              <section id="page-dashboard" class="page">
+                <div class="metric-grid">
+                  <div class="metric"><div class="label" data-i18n="Local Stock">本地库存</div><div class="value" id="stat-total">0</div></div>
+                  <div class="metric green"><div class="label" data-i18n="Ready to Push">Ready</div><div class="value" id="stat-ready">0</div></div>
+                  <div class="metric blue"><div class="label" data-i18n="Pushed">Pushed</div><div class="value" id="stat-pushed">0</div></div>
+                  <div class="metric orange"><div class="label" data-i18n="Failed">Failed</div><div class="value" id="stat-failed">0</div></div>
+                  <div class="metric purple"><div class="label" data-i18n="G2A Pool">G2A</div><div class="value" id="stat-g2a">-</div><div class="hint" id="stat-g2a-hint"></div></div>
+                </div>
+                <div class="grid-2">
+                  <div class="card">
+                    <div class="card-head"><h3 data-i18n="g2a_status_title">grok2api 状态</h3><span class="badge" id="g2a-badge">?</span></div>
+                    <div id="g2a-detail" class="status-panel">
+                      <div class="status-row"><span class="status-k" data-i18n="g2a_conn">连接</span><span class="status-v" id="g2a-conn">—</span></div>
+                      <div class="status-row"><span class="status-k" data-i18n="g2a_pool_label">号池</span><span class="status-v" id="g2a-pool">—</span></div>
+                      <div class="status-row"><span class="status-k" data-i18n="g2a_target_label">目标</span><span class="status-v" id="g2a-target">—</span></div>
+                      <div class="status-row"><span class="status-k" data-i18n="Threshold Refill">阈值补号</span><span class="status-v" id="g2a-auto">—</span></div>
+                      <div class="status-row"><span class="status-k" data-i18n="g2a_endpoint">地址</span><span class="status-v mono" id="g2a-url">—</span></div>
+                      <p class="status-hint muted" id="g2a-hint"></p>
+                    </div>
+                  </div>
+                  <div class="card"><div class="card-head"><h3 data-i18n="Events">事件日志</h3></div><div id="event-list" class="event-list"></div></div>
+                </div>
+                <div class="card mt"><div class="quick-actions">
+                  <button class="btn btn-outline" data-goto="import" data-i18n="Import">导入</button>
+                  <button class="btn btn-outline" id="btn-push-ready-dash" data-i18n="Push Ready">Push Ready</button>
+                  <button class="btn btn-outline" data-goto="settings" data-i18n="Settings">设置</button>
+                  <a class="btn btn-outline" href="#/status" data-i18n="Status">状态</a>
+                </div></div>
+              </section>
+              <section id="page-accounts" class="page hidden">
+                <div class="toolbar">
+                  <select id="filter-status"><option value="" data-i18n="All">All</option><option value="ready">ready</option><option value="pushed">pushed</option><option value="failed">failed</option></select>
+                  <input id="filter-q" data-i18n-placeholder="filter_q_ph" placeholder="email / sso" />
+                  <button class="btn btn-outline" id="btn-search" data-i18n="Search">Search</button>
+                  <button class="btn btn-blue" id="btn-push-ready" data-i18n="Push Ready">Push Ready</button>
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th data-i18n="col_id">ID</th><th data-i18n="col_email">Email</th><th data-i18n="col_status">Status</th><th data-i18n="col_oauth">OAuth</th><th data-i18n="col_probe">Probe</th><th data-i18n="col_source">Source</th><th data-i18n="col_updated">Updated</th><th></th></tr></thead>
+                    <tbody id="account-tbody"></tbody>
+                  </table>
+                  <div class="pager">
+                    <button class="btn btn-outline btn-sm" id="btn-prev" data-i18n="Prev">Prev</button>
+                    <span class="muted" id="page-info">1/1</span>
+                    <button class="btn btn-outline btn-sm" id="btn-next" data-i18n="Next">Next</button>
+                  </div>
+                </div>
+              </section>
+              <section id="page-import" class="page hidden">
+                <div class="card">
+                  <textarea id="import-text" data-i18n-placeholder="import_ph" placeholder="email----password----sso"></textarea>
+                  <div class="row-actions"><button class="btn btn-primary" id="btn-import" data-i18n="Import">导入</button><span id="import-result" class="muted"></span></div>
+                </div>
+              </section>
+              <section id="page-events" class="page hidden">
+                <div class="card">
+                  <div class="card-head"><h3 data-i18n="Events">Events</h3><button class="btn btn-outline btn-sm" id="btn-events-refresh" data-i18n="Refresh">刷新</button></div>
+                  <div id="events-full" class="event-list tall"></div>
+                </div>
+              </section>
+              <section id="page-settings" class="page hidden">
+                <div class="card">
+                  <div class="form-grid">
+                    <div class="form-row"><label data-i18n="g2a_base_url">grok2api Base URL</label><input id="set-base" /></div>
+                    <div class="form-row"><label data-i18n="AdminUser">Admin User</label><input id="set-user" /></div>
+                    <div class="form-row"><label data-i18n="AdminPassword">Admin Password</label><input id="set-pass" type="password" /></div>
+                    <div class="form-row"><label data-i18n="Target">Target</label><select id="set-target"><option value="build">Build</option><option value="web">Web</option></select></div>
+                    <div class="form-row"><label class="switch"><input type="checkbox" id="set-auto" /><span data-i18n="Threshold Refill">阈值补号</span></label></div>
+                    <div class="form-row"><label data-i18n="Min">Min</label><input id="set-min" type="number" /></div>
+                    <div class="form-row"><label data-i18n="Batch">Batch</label><input id="set-batch" type="number" /></div>
+                    <div class="form-row"><label data-i18n="Interval">Interval(s)</label><input id="set-interval" type="number" /></div>
+                    <div class="form-row"><label data-i18n="Proxy">Proxy</label><input id="set-proxy" /></div>
+                  </div>
+                  <div class="row-actions"><button class="btn btn-primary" id="btn-save-settings" data-i18n="Save">Save</button><span id="settings-result" class="muted"></span></div>
+                </div>
+              </section>
+              <section id="page-about" class="page hidden">
+                <div class="card">
+                  <h3 data-i18n="About">关于</h3>
+                  <ul class="about-list">
+                    <li><span data-i18n="about_ui">UI inspired by</span> <a href="https://github.com/QuantumNous/new-api" target="_blank" rel="noreferrer">New API</a></li>
+                    <li><span data-i18n="about_upstream">Upstream</span> <a href="https://github.com/chenyme/grok2api" target="_blank" rel="noreferrer">chenyme/grok2api</a></li>
+                    <li>v0.5.0 · ThemeSwitch · LanguageSwitcher · i18n</li>
+                  </ul>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- New API–style command palette (⌘K) -->
+  <div id="cmdk" class="cmdk hidden" aria-hidden="true">
+    <div class="cmdk-backdrop" id="cmdk-backdrop"></div>
+    <div class="cmdk-panel" role="dialog" aria-modal="true" aria-label="Command palette">
+      <div class="cmdk-input-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3-3"/></svg>
+        <input id="cmdk-input" type="text" autocomplete="off" data-i18n-placeholder="cmdk_ph" placeholder="搜索页面、操作…" />
+        <kbd>ESC</kbd>
+      </div>
+      <div class="cmdk-list" id="cmdk-list"></div>
+      <div class="cmdk-foot"><span data-i18n="cmdk_hint">↑↓ 选择 · Enter 打开 · Esc 关闭</span></div>
+    </div>
+  </div>
+
+  <!-- New API ConfigDrawer (theme axes) -->
+  <div id="config-drawer" class="sheet hidden" aria-hidden="true">
+    <div class="sheet-backdrop" id="config-backdrop"></div>
+    <aside class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="config-title">
+      <header class="sheet-head">
+        <div>
+          <h2 id="config-title" data-i18n="Theme Settings">主题设置</h2>
+          <p class="muted" data-i18n="theme_settings_desc">调整外观与布局以符合你的偏好。</p>
+        </div>
+        <button type="button" class="icon-btn" id="btn-config-close" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </header>
+      <div class="sheet-body" id="config-body">
+        <section class="cfg-section">
+          <div class="cfg-title" data-i18n="Theme mode">外观模式</div>
+          <div class="cfg-grid cols-3" id="cfg-theme-mode">
+            <button type="button" class="cfg-tile" data-theme-value="system"><span class="cfg-ico">💻</span><span data-i18n="System">跟随系统</span></button>
+            <button type="button" class="cfg-tile" data-theme-value="light"><span class="cfg-ico">☀</span><span data-i18n="Light">浅色</span></button>
+            <button type="button" class="cfg-tile" data-theme-value="dark"><span class="cfg-ico">☾</span><span data-i18n="Dark">深色</span></button>
+          </div>
+        </section>
+        <section class="cfg-section">
+          <div class="cfg-title" data-i18n="Color preset">颜色预设</div>
+          <div class="cfg-preset-grid" id="cfg-preset-grid"></div>
+        </section>
+        <section class="cfg-section">
+          <div class="cfg-title" data-i18n="Font">字体</div>
+          <div class="cfg-grid cols-3" id="cfg-font">
+            <button type="button" class="cfg-tile" data-font="default"><span class="cfg-preview" style="font:inherit">Aa</span><span>Auto</span></button>
+            <button type="button" class="cfg-tile" data-font="sans"><span class="cfg-preview" style="font-family:var(--font-sans)">Aa</span><span>Sans</span></button>
+            <button type="button" class="cfg-tile" data-font="serif"><span class="cfg-preview" style="font-family:var(--font-serif)">Aa</span><span>Serif</span></button>
+          </div>
+        </section>
+        <section class="cfg-section">
+          <div class="cfg-title" data-i18n="Border radius">圆角</div>
+          <div class="cfg-grid cols-6" id="cfg-radius">
+            <button type="button" class="cfg-tile sm" data-radius="default"><span class="radius-preview" style="border-radius:1rem"></span><span>Auto</span></button>
+            <button type="button" class="cfg-tile sm" data-radius="none"><span class="radius-preview" style="border-radius:0"></span><span>0</span></button>
+            <button type="button" class="cfg-tile sm" data-radius="sm"><span class="radius-preview" style="border-radius:.3rem"></span><span>0.3</span></button>
+            <button type="button" class="cfg-tile sm" data-radius="md"><span class="radius-preview" style="border-radius:.5rem"></span><span>0.5</span></button>
+            <button type="button" class="cfg-tile sm" data-radius="lg"><span class="radius-preview" style="border-radius:.75rem"></span><span>0.75</span></button>
+            <button type="button" class="cfg-tile sm" data-radius="xl"><span class="radius-preview" style="border-radius:1rem"></span><span>1.0</span></button>
+          </div>
+        </section>
+        <section class="cfg-section">
+          <div class="cfg-title" data-i18n="Scale">缩放</div>
+          <div class="cfg-grid cols-4" id="cfg-scale">
+            <button type="button" class="cfg-tile" data-scale="default"><span>Auto</span></button>
+            <button type="button" class="cfg-tile" data-scale="sm"><span>S</span></button>
+            <button type="button" class="cfg-tile" data-scale="lg"><span>L</span></button>
+            <button type="button" class="cfg-tile" data-scale="xl"><span>XL</span></button>
+          </div>
+        </section>
+        <section class="cfg-section">
+          <div class="cfg-title" data-i18n="Sidebar">侧栏</div>
+          <div class="cfg-grid cols-3" id="cfg-sidebar">
+            <button type="button" class="cfg-tile" data-sidebar-variant="sidebar"><span class="cfg-ico">▣</span><span data-i18n="sidebar_sidebar">贴边</span></button>
+            <button type="button" class="cfg-tile" data-sidebar-variant="floating"><span class="cfg-ico">▢</span><span data-i18n="sidebar_floating">浮动</span></button>
+            <button type="button" class="cfg-tile" data-sidebar-variant="inset"><span class="cfg-ico">◫</span><span data-i18n="sidebar_inset">内嵌</span></button>
+          </div>
+        </section>
+        <section class="cfg-section">
+          <div class="cfg-title" data-i18n="Content layout">内容布局</div>
+          <div class="cfg-grid cols-2" id="cfg-content">
+            <button type="button" class="cfg-tile" data-content-layout="full"><span data-i18n="layout_full">全宽</span></button>
+            <button type="button" class="cfg-tile" data-content-layout="centered"><span data-i18n="layout_centered">居中</span></button>
+          </div>
+        </section>
+      </div>
+      <footer class="sheet-foot">
+        <button type="button" class="btn btn-danger btn-block" id="btn-config-reset" data-i18n="Reset">重置</button>
+      </footer>
+    </aside>
+  </div>
+
+  <script src="/assets/app.js"></script>
+</body>
+</html>

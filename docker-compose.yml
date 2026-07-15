@@ -1,0 +1,20 @@
+services:
+  grok-scheduler:
+    build: .
+    container_name: grok-scheduler
+    ports:
+      - "8088:8088"
+    environment:
+      TZ: Asia/Shanghai
+      SCHEDULER_DATA: /data
+      # First-run uses setup wizard in UI. Optional automation bootstrap:
+      # SCHEDULER_FORCE_BOOTSTRAP: "true"
+      # SCHEDULER_ADMIN_USER: admin
+      # SCHEDULER_ADMIN_PASS: your-password
+      SCHEDULER_SESSION_SECRET: ${SCHEDULER_SESSION_SECRET:-change-me-session-secret}
+    volumes:
+      - scheduler-data:/data
+    restart: unless-stopped
+
+volumes:
+  scheduler-data:
