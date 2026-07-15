@@ -366,6 +366,13 @@ class PushBody(BaseModel):
     all_ready: bool = False
 
 
+class ProbeBody(BaseModel):
+    ids: list[int] = Field(default_factory=list)
+    all_stock: bool = False
+    limit: int = 0
+    status: str = ""  # optional filter when all_stock
+
+
 # Process-wide grok2api admin session (avoid login thrash / 429 rate limit).
 # grok2api: access JWT + refresh session (cookie grok2api_admin_refresh).
 _g2a_auth_lock = threading.Lock()
@@ -846,7 +853,20 @@ def stock_counts() -> dict[str, int]:
         failed = conn.execute(
             "SELECT COUNT(*) c FROM accounts WHERE status='failed'"
         ).fetchone()["c"]
-    return {"total": total, "ready": ready, "pushed": pushed, "failed": failed}
+        wait_reset = conn.execute(
+            "SELECT COUNT(*) c FROM accounts WHERE status='wait_reset'"
+        ).fetchone()["c"]
+        unusable = conn.execute(
+            "SELECT COUNT(*) c FROM accounts WHERE status='unusable'"
+        ).fetchone()["c"]
+    return {
+        "total": total,
+        "ready": ready,
+        "pushed": pushed,
+        "failed": failed,
+        "wait_reset": wait_reset,
+        "unusable": unusable,
+    }
 
 
 def pick_ready(limit: int) -> list[sqlite3.Row]:
@@ -870,6 +890,257 @@ def mark_account(aid: int, status: str, error: str = "") -> None:
                 aid,
             ),
         )
+
+
+# CPA Build probe (same headers/path as grokreg probe/build45.py)
+CPA_GROK_BASE = "https://cli-chat-proxy.grok.com/v1"
+CPA_GROK_HEADERS = {
+    "User-Agent": "grok-pager/0.2.93 grok-shell/0.2.93 (linux; x86_64)",
+    "X-XAI-Token-Auth": "xai-grok-cli",
+    "x-authenticateresponse": "authenticate-response",
+    "x-grok-client-identifier": "grok-pager",
+    "x-grok-client-version": "0.2.93",
+}
+PROBE_FAIL_HTTP = {400, 401, 402, 403, 429, 439, 500, 502, 503}
+
+
+def _probe_http(
+    access_token: str,
+    *,
+    proxy: str = "",
+    timeout: float = 45.0,
+    model: str = "grok-4.5",
+) -> dict[str, Any]:
+    """POST /v1/responses then fallback /chat/completions. Same logic as grokreg."""
+    headers = {
+        **CPA_GROK_HEADERS,
+        "Authorization": f"Bearer {access_token}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    client_kwargs: dict[str, Any] = {"timeout": timeout, "headers": headers}
+    if proxy:
+        client_kwargs["proxy"] = proxy
+
+    def _one(path: str, payload: dict[str, Any], endpoint: str) -> dict[str, Any]:
+        url = f"{CPA_GROK_BASE.rstrip('/')}/{path.lstrip('/')}"
+        try:
+            with httpx.Client(**client_kwargs) as client:
+                r = client.post(url, json=payload)
+        except Exception as exc:
+            return {
+                "ok": False,
+                "status": 0,
+                "code": "probe_network",
+                "error": str(exc)[:400],
+                "endpoint": endpoint,
+            }
+        status = int(r.status_code)
+        text = (r.text or "")[:800]
+        low = text.lower()
+        if status in PROBE_FAIL_HTTP or status >= 400:
+            code = f"probe_{status}"
+            if status == 429:
+                code = "probe_429"
+            elif status == 403 and ("cloudflare" in low or "just a moment" in low):
+                code = "probe_403_cf"
+            elif "permission-denied" in low or "access to the chat" in low:
+                code = "probe_permission"
+            return {
+                "ok": False,
+                "status": status,
+                "code": code,
+                "error": " ".join(text.split())[:400],
+                "endpoint": endpoint,
+            }
+        if "permission-denied" in low or "access to the chat" in low:
+            return {
+                "ok": False,
+                "status": status,
+                "code": "probe_permission",
+                "error": text[:400],
+                "endpoint": endpoint,
+            }
+        return {
+            "ok": True,
+            "status": status,
+            "code": "probe_ok",
+            "endpoint": endpoint,
+            "detail": "answered",
+            "text": text[:120],
+        }
+
+    pr = _one(
+        "responses",
+        {
+            "model": model,
+            "input": "ping",
+            "max_output_tokens": 16,
+            "stream": False,
+        },
+        "responses",
+    )
+    if not pr.get("ok") and int(pr.get("status") or 0) == 403 and pr.get("code") != "probe_permission":
+        pr2 = _one(
+            "chat/completions",
+            {
+                "model": model,
+                "messages": [{"role": "user", "content": "1+1=?"}],
+                "max_tokens": 16,
+                "stream": False,
+            },
+            "chat/completions",
+        )
+        if pr2.get("ok"):
+            pr = pr2
+    elif not pr.get("ok") and pr.get("code") == "probe_permission":
+        # still try chat once; permanent bot often fails both
+        pr2 = _one(
+            "chat/completions",
+            {
+                "model": model,
+                "messages": [{"role": "user", "content": "1+1=?"}],
+                "max_tokens": 16,
+                "stream": False,
+            },
+            "chat/completions",
+        )
+        if pr2.get("ok"):
+            pr = pr2
+    return pr
+
+
+def classify_probe_result(pr: dict[str, Any], *, bot_flag: Any = None) -> str:
+    """Map probe result -> ready | wait_reset | unusable."""
+    if pr.get("ok"):
+        return "ready"
+    status = int(pr.get("status") or 0)
+    code = str(pr.get("code") or "")
+    err = str(pr.get("error") or "").lower()
+    # permanent: permission / bot
+    if (
+        code in {"probe_permission", "probe_403_unusable", "probe_403"}
+        or "permission-denied" in err
+        or "access to the chat" in err
+        or str(bot_flag) in {"1", "true", "True"}
+    ):
+        if status == 403 or "permission" in code or "permission" in err:
+            return "unusable"
+    if status == 403 and code != "probe_403_cf":
+        return "unusable"
+    # temporary / retriable
+    if status in {0, 429, 500, 502, 503} or code in {
+        "probe_network",
+        "probe_429",
+        "probe_403_cf",
+        "no_token",
+        "mint_fail",
+    }:
+        return "wait_reset"
+    if status in {401, 402}:
+        return "wait_reset"
+    return "wait_reset"
+
+
+def apply_probe_to_account(aid: int, pr: dict[str, Any], *, bot_flag: Any = None) -> dict[str, Any]:
+    verdict = classify_probe_result(pr, bot_flag=bot_flag)
+    detail = str(pr.get("code") or pr.get("detail") or pr.get("error") or verdict)[:200]
+    if pr.get("endpoint"):
+        detail = f"{detail}@{pr.get('endpoint')}"
+    if bot_flag is not None and bot_flag != "":
+        detail = f"{detail} bot={bot_flag}"
+    http_status = int(pr.get("status") or 0)
+    with db() as conn:
+        conn.execute(
+            """
+            UPDATE accounts SET status=?, probe_status=?, probe_detail=?, last_error=?, updated_at=?
+            WHERE id=?
+            """,
+            (
+                verdict,
+                http_status if http_status else (200 if pr.get("ok") else 0),
+                detail[:300],
+                "" if pr.get("ok") else str(pr.get("error") or detail)[:500],
+                utcnow(),
+                aid,
+            ),
+        )
+    return {
+        "id": aid,
+        "ok": bool(pr.get("ok")),
+        "verdict": verdict,
+        "status": http_status,
+        "code": pr.get("code"),
+        "detail": detail,
+    }
+
+
+def probe_account_row(row: sqlite3.Row | dict[str, Any], settings: dict[str, str]) -> dict[str, Any]:
+    d = dict(row) if not isinstance(row, dict) else row
+    aid = int(d["id"])
+    email = str(d.get("email") or "")
+    access = str(d.get("access_token") or "").strip()
+    proxy = str(settings.get("proxy") or "").strip()
+    bot_flag = None
+    if access:
+        try:
+            bot_flag = _decode_jwt_payload(access).get("bot_flag_source")
+        except Exception:
+            bot_flag = None
+        pr = _probe_http(access, proxy=proxy)
+    else:
+        pr = {
+            "ok": False,
+            "status": 0,
+            "code": "no_token",
+            "error": "no access_token; re-import oauth or re-register",
+            "endpoint": "",
+        }
+    out = apply_probe_to_account(aid, pr, bot_flag=bot_flag)
+    out["email"] = email
+    out["bot_flag"] = bot_flag
+    return out
+
+
+def probe_accounts(rows: list[sqlite3.Row], settings: dict[str, str]) -> dict[str, Any]:
+    ready = wait_reset = unusable = 0
+    details: list[dict[str, Any]] = []
+    for row in rows:
+        try:
+            r = probe_account_row(row, settings)
+        except Exception as exc:
+            r = apply_probe_to_account(
+                int(row["id"]),
+                {
+                    "ok": False,
+                    "status": 0,
+                    "code": "probe_error",
+                    "error": str(exc)[:400],
+                },
+            )
+            r["email"] = row["email"]
+            r["verdict"] = "wait_reset"
+        v = r.get("verdict")
+        if v == "ready":
+            ready += 1
+        elif v == "unusable":
+            unusable += 1
+        else:
+            wait_reset += 1
+        details.append(r)
+    add_event(
+        f"测活完成 ready={ready} wait_reset={wait_reset} unusable={unusable}",
+        code="evt_probe_done",
+        params={"ready": ready, "wait_reset": wait_reset, "unusable": unusable, "total": len(rows)},
+    )
+    return {
+        "ok": True,
+        "total": len(rows),
+        "ready": ready,
+        "wait_reset": wait_reset,
+        "unusable": unusable,
+        "details": details,
+    }
 
 
 def push_accounts(rows: list[sqlite3.Row], settings: dict[str, str]) -> dict[str, Any]:
@@ -1296,6 +1567,53 @@ def api_push(body: PushBody, _: None = Depends(require_auth)):
     return result
 
 
+@app.post("/api/accounts/probe")
+def api_probe(body: ProbeBody, _: None = Depends(require_auth)):
+    """Build probe (CPA /v1/responses). Verdicts: ready | wait_reset | unusable."""
+    settings = get_settings()
+    with _lock:
+        if body.ids:
+            with db() as conn:
+                qmarks = ",".join("?" * len(body.ids))
+                rows = list(
+                    conn.execute(
+                        f"SELECT * FROM accounts WHERE id IN ({qmarks}) ORDER BY id ASC",
+                        body.ids,
+                    ).fetchall()
+                )
+        elif body.all_stock:
+            where = "1=1"
+            args: list[Any] = []
+            if body.status:
+                where = "status=?"
+                args.append(body.status)
+            limit = body.limit or 50
+            limit = max(1, min(200, int(limit)))
+            with db() as conn:
+                rows = list(
+                    conn.execute(
+                        f"SELECT * FROM accounts WHERE {where} ORDER BY id ASC LIMIT ?",
+                        [*args, limit],
+                    ).fetchall()
+                )
+        else:
+            raise HTTPException(status_code=400, detail="ids or all_stock required")
+        result = probe_accounts(rows, settings)
+    return result
+
+
+@app.post("/api/accounts/{aid}/probe")
+def api_probe_one(aid: int, _: None = Depends(require_auth)):
+    settings = get_settings()
+    with db() as conn:
+        row = conn.execute("SELECT * FROM accounts WHERE id=?", (aid,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="account not found")
+    with _lock:
+        r = probe_account_row(row, settings)
+    return r
+
+
 @app.post("/api/refill/run")
 def api_refill_run(_: None = Depends(require_auth)):
     with _lock:
@@ -1312,6 +1630,7 @@ def api_delete_account(aid: int, _: None = Depends(require_auth)):
 
 @app.post("/api/accounts/{aid}/reset")
 def api_reset_account(aid: int, _: None = Depends(require_auth)):
+    """Wait-reset / failed -> ready for another try or push."""
     mark_account(aid, "ready")
     return {"ok": True}
 

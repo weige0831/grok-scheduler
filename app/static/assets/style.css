@@ -679,9 +679,12 @@ html.dark [data-theme-preset="lake-view"] { --sidebar-accent: rgba(14,159,122,.1
 .badge.ready { background: #dbeafe; color: #1e40af; }
 .badge.pushed { background: #d1fae5; color: #065f46; }
 .badge.failed { background: #fee2e2; color: #991b1b; }
+.badge.wait_reset { background: #ffedd5; color: #9a3412; }
+.badge.unusable { background: #fecaca; color: #7f1d1d; }
 html.dark .badge.ok { background: rgba(16, 185, 129, .2); color: #6ee7b7; }
 html.dark .badge.ready { background: rgba(59, 130, 246, .2); color: #93c5fd; }
-html.dark .badge.failed, html.dark .badge.bad { background: rgba(248, 113, 113, .18); color: #fca5a5; }
+html.dark .badge.failed, html.dark .badge.bad, html.dark .badge.unusable { background: rgba(248, 113, 113, .18); color: #fca5a5; }
+html.dark .badge.wait_reset, html.dark .badge.warn { background: rgba(251, 146, 60, .2); color: #fdba74; }
 .event-list { max-height: 17rem; overflow: auto; }
 .event-list.tall { max-height: 65vh; }
 .event-item {

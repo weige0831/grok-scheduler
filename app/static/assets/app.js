@@ -398,14 +398,50 @@ async function loadAccounts() {
         <td>${escapeHtml(a.source || "")}</td>
         <td>${a.updated_at || ""}</td>
         <td>
+          <button class="btn btn-outline btn-sm" onclick="probeOne(${a.id})">${t("Probe")}</button>
           <button class="btn btn-outline btn-sm" onclick="downloadG2a(${a.id})" ${a.has_oauth ? "" : "disabled title=\"no oauth\""}>${t("Download G2A")}</button>
-          <button class="btn btn-outline btn-sm" onclick="pushOne(${a.id})">${t("Push")}</button>
-          <button class="btn btn-outline btn-sm" onclick="resetOne(${a.id})">${t("Reset")}</button>
+          <button class="btn btn-outline btn-sm" onclick="pushOne(${a.id})" ${a.status === "unusable" ? "disabled" : ""}>${t("Push")}</button>
+          <button class="btn btn-outline btn-sm" onclick="resetOne(${a.id})" ${a.status === "wait_reset" || a.status === "failed" ? "" : "disabled"}>${t("Reset")}</button>
           <button class="btn btn-outline btn-sm btn-danger" onclick="delOne(${a.id})">${t("Delete")}</button>
         </td>
       </tr>`
         )
         .join("") || `<tr><td colspan="8" class="muted">${t("No data")}</td></tr>`;
+  } catch (e) {
+    toast(e.message, "error");
+  }
+}
+
+async function probeOne(id) {
+  try {
+    const r = await api(`/api/accounts/${id}/probe`, { method: "POST" });
+    const v = r.verdict || "?";
+    toast(`${t("Probe")}: ${v} · ${r.detail || r.code || ""}`, v === "ready" ? "ok" : "error");
+    loadAccounts();
+  } catch (e) {
+    toast(e.message, "error");
+  }
+}
+
+async function probePage() {
+  try {
+    const ids = Array.from(document.querySelectorAll("#account-tbody tr")).map((tr) => {
+      const td = tr.querySelector("td");
+      return td ? Number(td.textContent) : 0;
+    }).filter((n) => n > 0);
+    if (!ids.length) {
+      toast(t("No data"), "error");
+      return;
+    }
+    const r = await api("/api/accounts/probe", {
+      method: "POST",
+      body: JSON.stringify({ ids }),
+    });
+    toast(
+      `${t("Probe done")} ready=${r.ready} wait_reset=${r.wait_reset} unusable=${r.unusable}`,
+      r.unusable || r.wait_reset ? "error" : "ok"
+    );
+    loadAccounts();
   } catch (e) {
     toast(e.message, "error");
   }
@@ -1049,6 +1085,8 @@ function bind() {
     state.accountsPage = 1;
     loadAccounts();
   };
+  const btnProbe = $("btn-probe-page");
+  if (btnProbe) btnProbe.onclick = probePage;
   $("btn-push-ready").onclick = pushReady;
   $("btn-push-ready-dash").onclick = pushReady;
   $("btn-events-refresh").onclick = loadEventsFull;
@@ -1109,6 +1147,8 @@ window.pushOne = pushOne;
 window.resetOne = resetOne;
 window.delOne = delOne;
 window.downloadG2a = downloadG2a;
+window.probeOne = probeOne;
+window.probePage = probePage;
 
 bind();
 route();
