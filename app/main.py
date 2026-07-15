@@ -875,12 +875,18 @@ def stock_counts() -> dict[str, int]:
     }
 
 
-def pick_ready(limit: int) -> list[sqlite3.Row]:
+def pick_ready(limit: int = 0) -> list[sqlite3.Row]:
+    """Pick ready accounts. limit<=0 means all ready."""
     with db() as conn:
-        rows = conn.execute(
-            "SELECT * FROM accounts WHERE status='ready' ORDER BY id ASC LIMIT ?",
-            (limit,),
-        ).fetchall()
+        if int(limit or 0) <= 0:
+            rows = conn.execute(
+                "SELECT * FROM accounts WHERE status='ready' ORDER BY id ASC"
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM accounts WHERE status='ready' ORDER BY id ASC LIMIT ?",
+                (int(limit),),
+            ).fetchall()
     return list(rows)
 
 
@@ -1551,7 +1557,9 @@ def api_push(body: PushBody, _: None = Depends(require_auth)):
     settings = get_settings()
     with _lock:
         if body.all_ready:
-            limit = body.limit or int(settings.get("auto_refill_batch") or 3)
+            # limit<=0 (or omitted as 0) => push ALL ready accounts
+            # positive limit still supported for auto-refill batching
+            limit = int(body.limit or 0)
             rows = pick_ready(limit)
         elif body.ids:
             with db() as conn:
@@ -1563,7 +1571,7 @@ def api_push(body: PushBody, _: None = Depends(require_auth)):
                     ).fetchall()
                 )
         else:
-            rows = pick_ready(body.limit or 1)
+            rows = pick_ready(body.limit if body.limit else 1)
         result = push_accounts(rows, settings)
     return result
 

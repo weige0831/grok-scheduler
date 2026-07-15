@@ -798,9 +798,10 @@ async function doImport() {
 
 async function pushReady() {
   try {
+    // limit: 0 => push ALL ready accounts
     const r = await api("/api/accounts/push", {
       method: "POST",
-      body: JSON.stringify({ all_ready: true, limit: 10 }),
+      body: JSON.stringify({ all_ready: true, limit: 0 }),
     });
     toast(`${t("Push Ready")}: ok=${r.pushed} fail=${r.failed}`, r.failed ? "error" : "ok");
     if (state.page === "accounts") loadAccounts();
