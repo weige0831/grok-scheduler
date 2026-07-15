@@ -392,6 +392,7 @@ async function loadAccounts() {
           const st = normalizeStatus(a.status);
           const reason = probeReason(a.probe_detail, a.last_error);
           return `<tr data-id="${a.id}">
+        <td><input type="checkbox" class="acc-check" data-id="${a.id}" /></td>
         <td>${a.id}</td>
         <td>${escapeHtml(a.email || "")}</td>
         <td><span class="badge ${st}">${escapeHtml(statusLabel(st))}</span></td>
@@ -408,8 +409,11 @@ async function loadAccounts() {
         </td>
       </tr>`;
         })
-        .join("") || `<tr><td colspan="8" class="muted">暂无数据</td></tr>`;
+        .join("") || `<tr><td colspan="9" class="muted">暂无数据</td></tr>`;
     bindAccountRowActions();
+    const chkAll = $("chk-all");
+    if (chkAll) chkAll.checked = false;
+    updateSelectionUI();
   } catch (e) {
     toast(e.message, "error");
   }
@@ -448,6 +452,33 @@ function probeReason(detail, lastError) {
   return s || "-";
 }
 
+function selectedIds() {
+  return Array.from(document.querySelectorAll("#account-tbody .acc-check:checked"))
+    .map((el) => Number(el.getAttribute("data-id")))
+    .filter((n) => n > 0);
+}
+
+function updateSelectionUI() {
+  const ids = selectedIds();
+  const n = ids.length;
+  const sel = $("sel-count");
+  if (sel) sel.textContent = `已选 ${n}`;
+  ["btn-bulk-probe", "btn-bulk-dl", "btn-bulk-push", "btn-bulk-reset", "btn-bulk-del"].forEach((id) => {
+    const b = $(id);
+    if (b) b.disabled = n === 0;
+  });
+  document.querySelectorAll("#account-tbody tr[data-id]").forEach((tr) => {
+    const c = tr.querySelector(".acc-check");
+    tr.classList.toggle("row-selected", !!(c && c.checked));
+  });
+  const all = Array.from(document.querySelectorAll("#account-tbody .acc-check"));
+  const chkAll = $("chk-all");
+  if (chkAll) {
+    chkAll.checked = all.length > 0 && all.every((c) => c.checked);
+    chkAll.indeterminate = all.some((c) => c.checked) && !chkAll.checked;
+  }
+}
+
 function bindAccountRowActions() {
   const tb = $("account-tbody");
   if (!tb || tb._boundActs) return;
@@ -463,6 +494,11 @@ function bindAccountRowActions() {
     else if (act === "push") pushOne(id);
     else if (act === "reset") resetOne(id);
     else if (act === "del") delOne(id);
+  });
+  tb.addEventListener("change", (ev) => {
+    if (ev.target && ev.target.classList && ev.target.classList.contains("acc-check")) {
+      updateSelectionUI();
+    }
   });
 }
 
@@ -485,16 +521,11 @@ async function probeOne(id, btn) {
   }
 }
 
-async function probePage() {
+async function bulkProbe() {
+  const ids = selectedIds();
+  if (!ids.length) return toast("请先勾选账号", "error");
+  const btn = $("btn-bulk-probe");
   try {
-    const ids = Array.from(document.querySelectorAll("#account-tbody tr[data-id]"))
-      .map((tr) => Number(tr.getAttribute("data-id")))
-      .filter((n) => n > 0);
-    if (!ids.length) {
-      toast("本页无账号", "error");
-      return;
-    }
-    const btn = $("btn-probe-page");
     if (btn) {
       btn.disabled = true;
       btn.textContent = `测活中 ${ids.length}…`;
@@ -504,20 +535,16 @@ async function probePage() {
       body: JSON.stringify({ ids }),
     });
     toast(
-      `测活完成：可用 ${r.ready} · 等待重置 ${r.wait_reset} · 失效 ${r.unusable}`,
+      `批量测活：可用 ${r.ready} · 等待重置 ${r.wait_reset} · 失效 ${r.unusable}`,
       r.ready && !r.unusable ? "ok" : "error"
     );
     loadAccounts();
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = "本页测活";
-    }
   } catch (e) {
     toast(e.message, "error");
-    const btn = $("btn-probe-page");
+  } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "本页测活";
+      btn.textContent = "批量测活";
     }
   }
 }
@@ -556,6 +583,53 @@ async function downloadG2a(id) {
     toast(e.message, "error");
   }
 }
+
+async function bulkDownload() {
+  const ids = selectedIds();
+  if (!ids.length) return toast("请先勾选账号", "error");
+  const btn = $("btn-bulk-dl");
+  try {
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "打包中…";
+    }
+    const headers = { "Content-Type": "application/json" };
+    if (state.token) headers.Authorization = `Bearer ${state.token}`;
+    const res = await fetch("/api/accounts/g2a-bundle", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ids }),
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const j = await res.json();
+        msg = j.detail || j.error || msg;
+      } catch (_) {}
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `g2a-bundle-${ids.length}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    const packed = res.headers.get("X-Packed-Count") || ids.length;
+    toast(`已下载 ZIP（${packed} 个凭证）`, "ok");
+  } catch (e) {
+    toast(e.message, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "批量下载";
+    }
+    updateSelectionUI();
+  }
+}
+
 async function pushOne(id) {
   try {
     const r = await api("/api/accounts/push", {
@@ -569,6 +643,32 @@ async function pushOne(id) {
   }
 }
 
+async function bulkPush() {
+  const ids = selectedIds();
+  if (!ids.length) return toast("请先勾选账号", "error");
+  if (!confirm(`确认推送选中的 ${ids.length} 个账号？`)) return;
+  const btn = $("btn-bulk-push");
+  try {
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "推送中…";
+    }
+    const r = await api("/api/accounts/push", {
+      method: "POST",
+      body: JSON.stringify({ ids }),
+    });
+    toast(`批量推送 ok=${r.pushed} fail=${r.failed}`, r.failed ? "error" : "ok");
+    loadAccounts();
+  } catch (e) {
+    toast(e.message, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "批量推送";
+    }
+  }
+}
+
 async function resetOne(id) {
   try {
     await api(`/api/accounts/${id}/reset`, { method: "POST" });
@@ -576,6 +676,32 @@ async function resetOne(id) {
     loadAccounts();
   } catch (e) {
     toast(e.message, "error");
+  }
+}
+
+async function bulkReset() {
+  const ids = selectedIds();
+  if (!ids.length) return toast("请先勾选账号", "error");
+  if (!confirm(`确认重置选中的 ${ids.length} 个账号为可用？`)) return;
+  const btn = $("btn-bulk-reset");
+  try {
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "重置中…";
+    }
+    const r = await api("/api/accounts/reset", {
+      method: "POST",
+      body: JSON.stringify({ ids }),
+    });
+    toast(`批量重置 ${r.reset || ids.length} 个`, "ok");
+    loadAccounts();
+  } catch (e) {
+    toast(e.message, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "批量重置";
+    }
   }
 }
 
@@ -587,6 +713,32 @@ async function delOne(id) {
     loadAccounts();
   } catch (e) {
     toast(e.message, "error");
+  }
+}
+
+async function bulkDelete() {
+  const ids = selectedIds();
+  if (!ids.length) return toast("请先勾选账号", "error");
+  if (!confirm(`确认删除选中的 ${ids.length} 个账号？不可恢复`)) return;
+  const btn = $("btn-bulk-del");
+  try {
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "删除中…";
+    }
+    const r = await api("/api/accounts/delete", {
+      method: "POST",
+      body: JSON.stringify({ ids }),
+    });
+    toast(`批量删除 ${r.deleted || ids.length} 个`, "ok");
+    loadAccounts();
+  } catch (e) {
+    toast(e.message, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "批量删除";
+    }
   }
 }
 
@@ -1160,10 +1312,22 @@ function bind() {
     state.accountsPage = 1;
     loadAccounts();
   };
-  const btnProbe = $("btn-probe-page");
-  if (btnProbe) btnProbe.onclick = probePage;
+  const chkAll = $("chk-all");
+  if (chkAll) {
+    chkAll.onchange = () => {
+      document.querySelectorAll("#account-tbody .acc-check").forEach((c) => {
+        c.checked = chkAll.checked;
+      });
+      updateSelectionUI();
+    };
+  }
+  if ($("btn-bulk-probe")) $("btn-bulk-probe").onclick = bulkProbe;
+  if ($("btn-bulk-dl")) $("btn-bulk-dl").onclick = bulkDownload;
+  if ($("btn-bulk-push")) $("btn-bulk-push").onclick = bulkPush;
+  if ($("btn-bulk-reset")) $("btn-bulk-reset").onclick = bulkReset;
+  if ($("btn-bulk-del")) $("btn-bulk-del").onclick = bulkDelete;
   $("btn-push-ready").onclick = pushReady;
-  $("btn-push-ready-dash").onclick = pushReady;
+  if ($("btn-push-ready-dash")) $("btn-push-ready-dash").onclick = pushReady;
   $("btn-events-refresh").onclick = loadEventsFull;
   $("btn-prev").onclick = () => {
     if (state.accountsPage > 1) {

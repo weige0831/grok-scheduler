@@ -683,6 +683,29 @@ html.dark [data-theme-preset="lake-view"] { --sidebar-accent: rgba(14,159,122,.1
 .badge.unusable { background: #fecaca; color: #7f1d1d; }
 .row-actions-cell { white-space: nowrap; }
 .row-actions-cell .btn { margin: 0 2px 2px 0; }
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
+  margin: .5rem 0 .75rem;
+  padding: .55rem .75rem;
+  border-radius: 10px;
+  background: var(--card, #f8fafc);
+  border: 1px solid var(--border, #e2e8f0);
+}
+.bulk-check-all {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  font-size: .9rem;
+  cursor: pointer;
+  user-select: none;
+}
+.acc-check { width: 1rem; height: 1rem; cursor: pointer; }
+tr.row-selected { background: rgba(59, 130, 246, .08); }
+html.dark .bulk-bar { background: rgba(30, 41, 59, .6); border-color: rgba(148, 163, 184, .2); }
+html.dark tr.row-selected { background: rgba(59, 130, 246, .15); }
 html.dark .badge.ok { background: rgba(16, 185, 129, .2); color: #6ee7b7; }
 html.dark .badge.ready { background: rgba(59, 130, 246, .2); color: #93c5fd; }
 html.dark .badge.failed, html.dark .badge.bad, html.dark .badge.unusable { background: rgba(248, 113, 113, .18); color: #fca5a5; }

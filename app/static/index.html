@@ -451,12 +451,20 @@ POST /api/refill/run</pre></article>
                   </select>
                   <input id="filter-q" placeholder="邮箱 / sso" />
                   <button class="btn btn-outline" id="btn-search">搜索</button>
-                  <button class="btn btn-outline" id="btn-probe-page">本页测活</button>
                   <button class="btn btn-blue" id="btn-push-ready">推送可用</button>
+                </div>
+                <div class="toolbar bulk-bar" id="bulk-bar">
+                  <label class="bulk-check-all"><input type="checkbox" id="chk-all" /> 全选本页</label>
+                  <span class="muted" id="sel-count">已选 0</span>
+                  <button class="btn btn-blue btn-sm" id="btn-bulk-probe" disabled>批量测活</button>
+                  <button class="btn btn-outline btn-sm" id="btn-bulk-dl" disabled>批量下载</button>
+                  <button class="btn btn-outline btn-sm" id="btn-bulk-push" disabled>批量推送</button>
+                  <button class="btn btn-outline btn-sm" id="btn-bulk-reset" disabled>批量重置</button>
+                  <button class="btn btn-outline btn-sm btn-danger" id="btn-bulk-del" disabled>批量删除</button>
                 </div>
                 <div class="table-wrap">
                   <table>
-                    <thead><tr><th>ID</th><th>邮箱</th><th>状态</th><th>OAuth</th><th>测活说明</th><th>来源</th><th>更新</th><th>操作</th></tr></thead>
+                    <thead><tr><th></th><th>ID</th><th>邮箱</th><th>状态</th><th>OAuth</th><th>测活说明</th><th>来源</th><th>更新</th><th>操作</th></tr></thead>
                     <tbody id="account-tbody"></tbody>
                   </table>
                   <div class="pager">

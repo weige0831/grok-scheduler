@@ -9,14 +9,16 @@ import secrets
 import sqlite3
 import threading
 import time
+import zipfile
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from io import BytesIO
 from pathlib import Path
 from typing import Any, Generator
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -371,6 +373,10 @@ class ProbeBody(BaseModel):
     all_stock: bool = False
     limit: int = 0
     status: str = ""  # optional filter when all_stock
+
+
+class IdsBody(BaseModel):
+    ids: list[int] = Field(default_factory=list)
 
 
 # Process-wide grok2api admin session (avoid login thrash / 429 rate limit).
@@ -1612,11 +1618,51 @@ def api_delete_account(aid: int, _: None = Depends(require_auth)):
     return {"ok": True}
 
 
+@app.post("/api/accounts/delete")
+def api_delete_accounts(body: IdsBody, _: None = Depends(require_auth)):
+    """Bulk delete by ids."""
+    ids = [int(x) for x in (body.ids or []) if int(x) > 0]
+    if not ids:
+        raise HTTPException(status_code=400, detail="ids required")
+    with db() as conn:
+        qmarks = ",".join("?" * len(ids))
+        cur = conn.execute(f"DELETE FROM accounts WHERE id IN ({qmarks})", ids)
+        deleted = cur.rowcount if cur.rowcount is not None else 0
+    add_event(
+        f"批量删除 {deleted} 个账号",
+        code="evt_bulk_delete",
+        params={"deleted": deleted, "requested": len(ids)},
+    )
+    return {"ok": True, "deleted": deleted, "requested": len(ids)}
+
+
 @app.post("/api/accounts/{aid}/reset")
 def api_reset_account(aid: int, _: None = Depends(require_auth)):
     """Wait-reset / failed -> ready for another try or push."""
     mark_account(aid, "ready")
     return {"ok": True}
+
+
+@app.post("/api/accounts/reset")
+def api_reset_accounts(body: IdsBody, _: None = Depends(require_auth)):
+    """Bulk reset selected accounts to ready (可用待再测/可推送)."""
+    ids = [int(x) for x in (body.ids or []) if int(x) > 0]
+    if not ids:
+        raise HTTPException(status_code=400, detail="ids required")
+    n = 0
+    with db() as conn:
+        for aid in ids:
+            conn.execute(
+                "UPDATE accounts SET status='ready', last_error='', updated_at=? WHERE id=?",
+                (utcnow(), aid),
+            )
+            n += 1
+    add_event(
+        f"批量重置 {n} 个账号 → ready",
+        code="evt_bulk_reset",
+        params={"reset": n},
+    )
+    return {"ok": True, "reset": n}
 
 
 @app.get("/api/accounts/{aid}/g2a.json")
@@ -1635,6 +1681,55 @@ def api_account_g2a_json(aid: int, _: None = Depends(require_auth)):
         content=rec,
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',
+        },
+    )
+
+
+@app.post("/api/accounts/g2a-bundle")
+def api_accounts_g2a_bundle(body: IdsBody, _: None = Depends(require_auth)):
+    """Bulk download selected accounts as ZIP of xai-*.json files."""
+    ids = [int(x) for x in (body.ids or []) if int(x) > 0]
+    if not ids:
+        raise HTTPException(status_code=400, detail="ids required")
+    with db() as conn:
+        qmarks = ",".join("?" * len(ids))
+        rows = list(
+            conn.execute(
+                f"SELECT * FROM accounts WHERE id IN ({qmarks}) ORDER BY id ASC",
+                ids,
+            ).fetchall()
+        )
+    if not rows:
+        raise HTTPException(status_code=404, detail="no accounts found")
+    buf = BytesIO()
+    packed = 0
+    skipped = 0
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        used_names: set[str] = set()
+        for row in rows:
+            rec = account_to_g2a_json(row)
+            if not rec.get("access_token"):
+                skipped += 1
+                continue
+            email = str(rec.get("email") or f"id{row['id']}").replace("@", "_")
+            safe = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in email)
+            name = f"xai-{safe}.json"
+            if name in used_names:
+                name = f"xai-{safe}-{row['id']}.json"
+            used_names.add(name)
+            zf.writestr(name, json.dumps(rec, ensure_ascii=False, indent=2) + "\n")
+            packed += 1
+    if packed == 0:
+        raise HTTPException(status_code=400, detail="no account has access_token to export")
+    data = buf.getvalue()
+    fname = f"g2a-bundle-{packed}.zip"
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{fname}"',
+            "X-Packed-Count": str(packed),
+            "X-Skipped-Count": str(skipped),
         },
     )
 
