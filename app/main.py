@@ -1715,12 +1715,20 @@ def api_public_status():
             "ready": counts["ready"],
             "pushed": counts["pushed"],
             "failed": counts["failed"],
+            "wait_reset": counts.get("wait_reset", 0),
+            "unusable": counts.get("unusable", 0),
         },
         "g2a": g2a_info,
         "product": {
             "name": settings.get("site_name") or "Grok Scheduler",
-            "version": "0.3.0",
-            "features": ["local-stock", "auto-refill", "grok2api-import", "setup-wizard"],
+            "version": "0.3.1",
+            "features": [
+                "local-stock",
+                "auto-refill",
+                "grok2api-import",
+                "setup-wizard",
+                "build-probe",
+            ],
         },
     }
 
