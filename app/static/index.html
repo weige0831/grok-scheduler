@@ -442,15 +442,21 @@ POST /api/refill/run</pre></article>
               </section>
               <section id="page-accounts" class="page hidden">
                 <div class="toolbar">
-                  <select id="filter-status"><option value="" data-i18n="All">全部</option><option value="ready">可用</option><option value="wait_reset">等待重置</option><option value="unusable">失效</option><option value="pushed">已推送</option><option value="failed">失败</option></select>
-                  <input id="filter-q" data-i18n-placeholder="filter_q_ph" placeholder="email / sso" />
-                  <button class="btn btn-outline" id="btn-search" data-i18n="Search">Search</button>
-                  <button class="btn btn-outline" id="btn-probe-page" data-i18n="Probe Page">Probe Page</button>
-                  <button class="btn btn-blue" id="btn-push-ready" data-i18n="Push Ready">Push Ready</button>
+                  <select id="filter-status">
+                    <option value="">全部</option>
+                    <option value="ready">可用</option>
+                    <option value="wait_reset">等待重置</option>
+                    <option value="unusable">失效</option>
+                    <option value="pushed">已推送</option>
+                  </select>
+                  <input id="filter-q" placeholder="邮箱 / sso" />
+                  <button class="btn btn-outline" id="btn-search">搜索</button>
+                  <button class="btn btn-outline" id="btn-probe-page">本页测活</button>
+                  <button class="btn btn-blue" id="btn-push-ready">推送可用</button>
                 </div>
                 <div class="table-wrap">
                   <table>
-                    <thead><tr><th data-i18n="col_id">ID</th><th data-i18n="col_email">Email</th><th data-i18n="col_status">Status</th><th data-i18n="col_oauth">OAuth</th><th data-i18n="col_probe">Probe</th><th data-i18n="col_source">Source</th><th data-i18n="col_updated">Updated</th><th></th></tr></thead>
+                    <thead><tr><th>ID</th><th>邮箱</th><th>状态</th><th>OAuth</th><th>测活说明</th><th>来源</th><th>更新</th><th>操作</th></tr></thead>
                     <tbody id="account-tbody"></tbody>
                   </table>
                   <div class="pager">

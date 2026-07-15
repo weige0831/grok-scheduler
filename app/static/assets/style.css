@@ -681,6 +681,8 @@ html.dark [data-theme-preset="lake-view"] { --sidebar-accent: rgba(14,159,122,.1
 .badge.failed { background: #fee2e2; color: #991b1b; }
 .badge.wait_reset { background: #ffedd5; color: #9a3412; }
 .badge.unusable { background: #fecaca; color: #7f1d1d; }
+.row-actions-cell { white-space: nowrap; }
+.row-actions-cell .btn { margin: 0 2px 2px 0; }
 html.dark .badge.ok { background: rgba(16, 185, 129, .2); color: #6ee7b7; }
 html.dark .badge.ready { background: rgba(59, 130, 246, .2); color: #93c5fd; }
 html.dark .badge.failed, html.dark .badge.bad, html.dark .badge.unusable { background: rgba(248, 113, 113, .18); color: #fca5a5; }

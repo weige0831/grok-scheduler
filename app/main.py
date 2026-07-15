@@ -987,9 +987,15 @@ def classify_probe_result(pr: dict[str, Any]) -> str:
 
 
 def apply_probe_to_account(aid: int, pr: dict[str, Any]) -> dict[str, Any]:
+    # 强制只写入三种测活状态
     verdict = classify_probe_result(pr)
+    if verdict not in {"ready", "wait_reset", "unusable"}:
+        verdict = "wait_reset"
     label = STATUS_LABEL.get(verdict, verdict)
-    detail = str(pr.get("code") or pr.get("error") or label)[:200]
+    code = str(pr.get("code") or "")
+    err = str(pr.get("error") or "")[:200]
+    # probe_detail 只存简短原因，状态用 status 字段
+    detail = code or err or label
     http_status = int(pr.get("status") or 0)
     with db() as conn:
         conn.execute(
@@ -1000,8 +1006,8 @@ def apply_probe_to_account(aid: int, pr: dict[str, Any]) -> dict[str, Any]:
             (
                 verdict,
                 http_status if http_status else (200 if pr.get("ok") else 0),
-                f"{label} · {detail}"[:300],
-                "" if pr.get("ok") else str(pr.get("error") or detail)[:300],
+                detail[:200],
+                "" if pr.get("ok") else err[:300],
                 utcnow(),
                 aid,
             ),

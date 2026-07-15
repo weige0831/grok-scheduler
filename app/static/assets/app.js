@@ -388,28 +388,39 @@ async function loadAccounts() {
     $("page-info").textContent = `${data.page} / ${pages} · ${t("Total")} ${data.total}`;
     $("account-tbody").innerHTML =
       (data.items || [])
-        .map(
-          (a) => `<tr>
+        .map((a) => {
+          const st = normalizeStatus(a.status);
+          const reason = probeReason(a.probe_detail, a.last_error);
+          return `<tr data-id="${a.id}">
         <td>${a.id}</td>
         <td>${escapeHtml(a.email || "")}</td>
-        <td><span class="badge ${a.status}">${escapeHtml(statusLabel(a.status))}</span></td>
-        <td>${a.has_oauth ? t("Yes") : t("No")}</td>
-        <td>${escapeHtml(a.probe_detail || "")}</td>
+        <td><span class="badge ${st}">${escapeHtml(statusLabel(st))}</span></td>
+        <td>${a.has_oauth ? "有" : "无"}</td>
+        <td class="muted" title="${escapeHtml(a.probe_detail || a.last_error || "")}">${escapeHtml(reason)}</td>
         <td>${escapeHtml(a.source || "")}</td>
-        <td>${a.updated_at || ""}</td>
-        <td>
-          <button class="btn btn-outline btn-sm" onclick="probeOne(${a.id})">${t("Probe")}</button>
-          <button class="btn btn-outline btn-sm" onclick="downloadG2a(${a.id})" ${a.has_oauth ? "" : "disabled title=\"no oauth\""}>${t("Download G2A")}</button>
-          <button class="btn btn-outline btn-sm" onclick="pushOne(${a.id})" ${a.status === "unusable" || a.status === "wait_reset" ? "disabled" : ""}>${t("Push")}</button>
-          <button class="btn btn-outline btn-sm" onclick="resetOne(${a.id})" ${a.status === "wait_reset" || a.status === "failed" ? "" : "disabled"}>${t("Reset")}</button>
-          <button class="btn btn-outline btn-sm btn-danger" onclick="delOne(${a.id})">${t("Delete")}</button>
+        <td>${escapeHtml(String(a.updated_at || "").replace("T", " ").replace("Z", ""))}</td>
+        <td class="row-actions-cell">
+          <button class="btn btn-blue btn-sm" data-act="probe" data-id="${a.id}">测活</button>
+          <button class="btn btn-outline btn-sm" data-act="dl" data-id="${a.id}" ${a.has_oauth ? "" : "disabled"}>下载</button>
+          <button class="btn btn-outline btn-sm" data-act="push" data-id="${a.id}" ${st === "ready" ? "" : "disabled"}>推送</button>
+          <button class="btn btn-outline btn-sm" data-act="reset" data-id="${a.id}" ${st === "wait_reset" ? "" : "disabled"}>重置</button>
+          <button class="btn btn-outline btn-sm btn-danger" data-act="del" data-id="${a.id}">删除</button>
         </td>
-      </tr>`
-        )
-        .join("") || `<tr><td colspan="8" class="muted">${t("No data")}</td></tr>`;
+      </tr>`;
+        })
+        .join("") || `<tr><td colspan="8" class="muted">暂无数据</td></tr>`;
+    bindAccountRowActions();
   } catch (e) {
     toast(e.message, "error");
   }
+}
+
+/** 测活相关只认三种：可用 / 等待重置 / 失效；pushed 单独保留 */
+function normalizeStatus(s) {
+  const v = String(s || "");
+  if (v === "ready" || v === "wait_reset" || v === "unusable" || v === "pushed") return v;
+  if (v === "failed") return "wait_reset";
+  return v || "wait_reset";
 }
 
 function statusLabel(s) {
@@ -418,43 +429,96 @@ function statusLabel(s) {
     wait_reset: "等待重置",
     unusable: "失效",
     pushed: "已推送",
-    failed: "失败",
   };
-  return m[s] || s || "";
+  return m[normalizeStatus(s)] || s || "-";
 }
 
-async function probeOne(id) {
+function probeReason(detail, lastError) {
+  let s = String(detail || lastError || "").trim();
+  // 去掉前缀「可用 · / 等待重置 · / 失效 ·」
+  s = s.replace(/^(可用|等待重置|失效)\s*[·•]\s*/, "");
+  // 过长 JSON 错误只留 code
   try {
+    if (s.startsWith("{")) {
+      const j = JSON.parse(s);
+      s = j.code || j.error || s;
+    }
+  } catch (_) {}
+  if (s.length > 48) s = s.slice(0, 48) + "…";
+  return s || "-";
+}
+
+function bindAccountRowActions() {
+  const tb = $("account-tbody");
+  if (!tb || tb._boundActs) return;
+  tb._boundActs = true;
+  tb.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button[data-act]");
+    if (!btn || btn.disabled) return;
+    const id = Number(btn.getAttribute("data-id"));
+    const act = btn.getAttribute("data-act");
+    if (!id) return;
+    if (act === "probe") probeOne(id, btn);
+    else if (act === "dl") downloadG2a(id);
+    else if (act === "push") pushOne(id);
+    else if (act === "reset") resetOne(id);
+    else if (act === "del") delOne(id);
+  });
+}
+
+async function probeOne(id, btn) {
+  try {
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "…";
+    }
     const r = await api(`/api/accounts/${id}/probe`, { method: "POST" });
-    const label = r.label || statusLabel(r.verdict) || r.verdict || "?";
-    toast(`${t("Probe")}: ${label}`, r.verdict === "ready" ? "ok" : "error");
+    const label = r.label || statusLabel(r.verdict) || "?";
+    toast(`#${id} 测活 → ${label}`, r.verdict === "ready" ? "ok" : "error");
     loadAccounts();
   } catch (e) {
     toast(e.message, "error");
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "测活";
+    }
   }
 }
 
 async function probePage() {
   try {
-    const ids = Array.from(document.querySelectorAll("#account-tbody tr")).map((tr) => {
-      const td = tr.querySelector("td");
-      return td ? Number(td.textContent) : 0;
-    }).filter((n) => n > 0);
+    const ids = Array.from(document.querySelectorAll("#account-tbody tr[data-id]"))
+      .map((tr) => Number(tr.getAttribute("data-id")))
+      .filter((n) => n > 0);
     if (!ids.length) {
-      toast(t("No data"), "error");
+      toast("本页无账号", "error");
       return;
+    }
+    const btn = $("btn-probe-page");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = `测活中 ${ids.length}…`;
     }
     const r = await api("/api/accounts/probe", {
       method: "POST",
       body: JSON.stringify({ ids }),
     });
     toast(
-      `${t("Probe done")} 可用=${r.ready} 等待重置=${r.wait_reset} 失效=${r.unusable}`,
-      r.unusable || r.wait_reset ? "error" : "ok"
+      `测活完成：可用 ${r.ready} · 等待重置 ${r.wait_reset} · 失效 ${r.unusable}`,
+      r.ready && !r.unusable ? "ok" : "error"
     );
     loadAccounts();
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "本页测活";
+    }
   } catch (e) {
     toast(e.message, "error");
+    const btn = $("btn-probe-page");
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "本页测活";
+    }
   }
 }
 
