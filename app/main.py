@@ -913,10 +913,11 @@ def _probe_http(
     access_token: str,
     *,
     proxy: str = "",
-    timeout: float = 20.0,
+    timeout: float = 45.0,
     model: str = "grok-4.5",
+    retries: int = 2,
 ) -> dict[str, Any]:
-    """Single lightweight chat/completions probe (no double request)."""
+    """Lightweight chat/completions probe. Retry network timeouts once/twice."""
     url = f"{CPA_GROK_BASE}/chat/completions"
     headers = {
         **CPA_GROK_HEADERS,
@@ -930,40 +931,64 @@ def _probe_http(
         "max_tokens": 4,
         "stream": False,
     }
-    try:
-        # httpx timeout as simple float; no connection pool reuse needed for rare probes
-        r = httpx.post(
-            url,
-            headers=headers,
-            json=payload,
-            timeout=timeout,
-            proxy=proxy or None,
-        )
-    except Exception as exc:
-        return {
-            "ok": False,
-            "status": 0,
-            "code": "probe_network",
-            "error": str(exc)[:200],
-        }
-    status = int(r.status_code)
-    text = (r.text or "")[:400]
-    low = text.lower()
-    if status >= 400 or status == 0:
-        code = f"probe_{status}" if status else "probe_network"
-        if status == 429:
-            code = "probe_429"
-        elif "permission-denied" in low or "access to the chat" in low:
-            code = "probe_permission"
-        return {
-            "ok": False,
-            "status": status,
-            "code": code,
-            "error": " ".join(text.split())[:200],
-        }
-    if "permission-denied" in low:
-        return {"ok": False, "status": status, "code": "probe_permission", "error": text[:200]}
-    return {"ok": True, "status": status, "code": "probe_ok", "detail": "ok"}
+    last_err = ""
+    attempts = max(1, int(retries) + 1)
+    for attempt in range(attempts):
+        try:
+            r = httpx.post(
+                url,
+                headers=headers,
+                json=payload,
+                timeout=httpx.Timeout(timeout, connect=15.0),
+                proxy=proxy or None,
+            )
+        except Exception as exc:
+            last_err = str(exc)[:200]
+            # retry only transport/timeouts
+            if attempt + 1 < attempts:
+                time.sleep(1.0 + attempt)
+                continue
+            return {
+                "ok": False,
+                "status": 0,
+                "code": "probe_timeout" if "timeout" in last_err.lower() else "probe_network",
+                "error": last_err,
+            }
+        status = int(r.status_code)
+        text = (r.text or "")[:400]
+        low = text.lower()
+        if status >= 400 or status == 0:
+            code = f"probe_{status}" if status else "probe_network"
+            if status == 429:
+                code = "probe_429"
+            elif "permission-denied" in low or "access to the chat" in low:
+                code = "probe_permission"
+            elif "free-usage-exhausted" in low or "usage-exhausted" in low:
+                code = "probe_quota"
+            # transient 5xx: one retry
+            if status in {500, 502, 503, 504} and attempt + 1 < attempts:
+                time.sleep(1.0 + attempt)
+                continue
+            return {
+                "ok": False,
+                "status": status,
+                "code": code,
+                "error": " ".join(text.split())[:200],
+            }
+        if "permission-denied" in low:
+            return {
+                "ok": False,
+                "status": status,
+                "code": "probe_permission",
+                "error": text[:200],
+            }
+        return {"ok": True, "status": status, "code": "probe_ok", "detail": "ok"}
+    return {
+        "ok": False,
+        "status": 0,
+        "code": "probe_network",
+        "error": last_err or "probe failed",
+    }
 
 
 def classify_probe_result(pr: dict[str, Any]) -> str:
@@ -982,8 +1007,36 @@ def classify_probe_result(pr: dict[str, Any]) -> str:
         return "unusable"
     if status == 403 and "cloudflare" not in err and "just a moment" not in err:
         return "unusable"
-    # 等待重置: 额度/限流/网络/无 token/5xx/CF
+    # 等待重置: 额度/限流/网络超时/无 token/5xx/CF（可再测）
     return "wait_reset"
+
+
+def _probe_detail_text(pr: dict[str, Any]) -> str:
+    """Human-readable short reason (not only raw code)."""
+    code = str(pr.get("code") or "")
+    err = str(pr.get("error") or "")
+    status = int(pr.get("status") or 0)
+    mapping = {
+        "probe_ok": "ok",
+        "probe_429": "额度/限流 429",
+        "probe_quota": "免费额度用尽",
+        "probe_permission": "权限拒绝",
+        "probe_timeout": "网络超时",
+        "probe_network": "网络错误",
+        "no_token": "无 access_token",
+    }
+    if code in mapping:
+        base = mapping[code]
+        if code in {"probe_timeout", "probe_network"} and err:
+            return f"{base}: {err[:80]}"
+        if code in {"probe_429", "probe_quota"} and err:
+            # keep short body hint
+            short = err.replace("{", "").replace("}", "")[:80]
+            return f"{base}"
+        return base
+    if status:
+        return f"HTTP {status}"
+    return (code or err or "unknown")[:120]
 
 
 def apply_probe_to_account(aid: int, pr: dict[str, Any]) -> dict[str, Any]:
@@ -994,8 +1047,7 @@ def apply_probe_to_account(aid: int, pr: dict[str, Any]) -> dict[str, Any]:
     label = STATUS_LABEL.get(verdict, verdict)
     code = str(pr.get("code") or "")
     err = str(pr.get("error") or "")[:200]
-    # probe_detail 只存简短原因，状态用 status 字段
-    detail = code or err or label
+    detail = _probe_detail_text(pr)
     http_status = int(pr.get("status") or 0)
     with db() as conn:
         conn.execute(
